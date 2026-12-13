@@ -1,0 +1,14 @@
+/*
+  Static Assets Security & Caching Rules for Cloudflare Workers Static Assets
+  Note: X-Frame-Options is intentionally omitted to remain compatible with embedded preview iframes.
+*/
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+/index.html
+  Cache-Control: no-cache
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

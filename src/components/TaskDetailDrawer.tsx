@@ -585,17 +585,26 @@ export function TaskDetailDrawer({
                             </span>
                           </div>
                           <p className="text-sm text-[#1C3029]">{sub.summaryNote}</p>
-                          {sub.deliverableUrl && (
-                            <a
-                              href={sub.deliverableUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-[#073B30] font-semibold hover:underline"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                              <span>Open Deliverable Link</span>
-                            </a>
-                          )}
+                          {(() => {
+                            if (!sub.deliverableUrl) return null;
+                            try {
+                              const parsed = new URL(sub.deliverableUrl);
+                              if (!['http:', 'https:'].includes(parsed.protocol)) return null;
+                              return (
+                                <a
+                                  href={parsed.toString()}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-[#073B30] font-semibold hover:underline"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                  <span>Open Deliverable Link</span>
+                                </a>
+                              );
+                            } catch {
+                              return null;
+                            }
+                          })()}
                           <div className="pt-2 border-t border-[#78865A]/15 flex flex-wrap items-center justify-between gap-2">
                             <StatusText status={sub.reviewStatus} />
                             {sub.reviewedByName && (

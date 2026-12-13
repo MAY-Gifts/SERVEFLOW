@@ -185,22 +185,35 @@ export function verifyCsrfProtection(req: Request, res: Response, next: NextFunc
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     return next();
   }
-  const hasCustomHeader = req.headers['x-requested-with'] === 'serveflow-spa';
-  const hasBearer = Boolean(req.headers.authorization?.startsWith('Bearer '));
-  if (hasCustomHeader || hasBearer) {
-    return next();
+  const expectedHosts = new Set<string>();
+  const forwardedHost = req.headers['x-forwarded-host'];
+  const hostHeader = req.headers.host;
+  if (typeof forwardedHost === 'string' && forwardedHost) expectedHosts.add(forwardedHost);
+  if (typeof hostHeader === 'string' && hostHeader) expectedHosts.add(hostHeader);
+  if (process.env.APP_URL) {
+    try {
+      expectedHosts.add(new URL(process.env.APP_URL).host);
+    } catch {
+      // ignore invalid APP_URL
+    }
   }
+
   const origin = req.headers.origin;
-  const host = req.headers['x-forwarded-host'] || req.headers.host;
-  if (origin && host) {
+  if (origin) {
     try {
       const originHost = new URL(origin).host;
-      if (originHost === host) {
-        return next();
+      if (!expectedHosts.has(originHost)) {
+        return res.status(403).json({ error: 'Invalid request origin.' });
       }
     } catch {
-      // invalid origin
+      return res.status(403).json({ error: 'Invalid request origin.' });
     }
+  }
+
+  const hasCustomHeader = req.headers['x-requested-with'] === 'serveflow-spa';
+  const hasBearer = Boolean(req.headers.authorization?.startsWith('Bearer '));
+  if (hasCustomHeader || hasBearer || origin) {
+    return next();
   }
   return res.status(403).json({ error: 'Invalid request origin.' });
 }

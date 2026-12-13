@@ -59,7 +59,10 @@ function createNotification(
 function saveBase64Attachment(fileName: string, base64Data: string): { safeName: string; storedRelPath: string; size: number } {
   const cleanBase = path.basename(fileName).replace(/[^a-zA-Z0-9._-]/g, '_');
   const safeName = cleanBase || 'attachment.bin';
-  const rawBase64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+  const rawBase64 = (base64Data.includes(',') ? base64Data.split(',')[1] : base64Data).trim();
+  if (!rawBase64 || !/^[A-Za-z0-9+/=]+$/.test(rawBase64)) {
+    throw new Error('Invalid attachment encoding.');
+  }
   const buffer = Buffer.from(rawBase64, 'base64');
   if (buffer.length > 5 * 1024 * 1024) {
     throw new Error('File exceeds the 5MB maximum upload limit.');
@@ -257,8 +260,11 @@ export function registerApiRoutes(app: Express) {
     const mode = String(req.query.mode || 'activate');
     if (!token) return res.status(400).json({ error: 'Token is missing.' });
 
-    const table = mode === 'reset' ? 'password_reset_tokens' : 'invite_tokens';
-    const record = db.prepare(`SELECT * FROM ${table} WHERE token_hash = ?`).get(hashToken(token)) as any;
+    const hashed = hashToken(token);
+    const record =
+      mode === 'reset'
+        ? (db.prepare('SELECT * FROM password_reset_tokens WHERE token_hash = ?').get(hashed) as any)
+        : (db.prepare('SELECT * FROM invite_tokens WHERE token_hash = ?').get(hashed) as any);
     if (!record || record.used_at || new Date(record.expires_at).getTime() < Date.now()) {
       return res.status(400).json({ error: 'This link is invalid or has expired.' });
     }
@@ -279,8 +285,11 @@ export function registerApiRoutes(app: Express) {
       return res.status(400).json({ error: pwCheck.error });
     }
 
-    const table = mode === 'reset' ? 'password_reset_tokens' : 'invite_tokens';
-    const record = db.prepare(`SELECT * FROM ${table} WHERE token_hash = ?`).get(hashToken(token)) as any;
+    const hashed = hashToken(token);
+    const isReset = mode === 'reset';
+    const record = isReset
+      ? (db.prepare('SELECT * FROM password_reset_tokens WHERE token_hash = ?').get(hashed) as any)
+      : (db.prepare('SELECT * FROM invite_tokens WHERE token_hash = ?').get(hashed) as any);
     if (!record || record.used_at || new Date(record.expires_at).getTime() < Date.now()) {
       return res.status(400).json({ error: 'This link is invalid or has expired.' });
     }
@@ -293,15 +302,19 @@ export function registerApiRoutes(app: Express) {
       now,
       record.user_id
     );
-    db.prepare(`UPDATE ${table} SET used_at = ? WHERE id = ?`).run(now, record.id);
+    if (isReset) {
+      db.prepare('UPDATE password_reset_tokens SET used_at = ? WHERE id = ?').run(now, record.id);
+    } else {
+      db.prepare('UPDATE invite_tokens SET used_at = ? WHERE id = ?').run(now, record.id);
+    }
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(record.user_id);
 
     writeAuditLog(
       record.user_id,
-      mode === 'reset' ? 'PASSWORD_RESET_COMPLETED' : 'ACCOUNT_ACTIVATED',
+      isReset ? 'PASSWORD_RESET_COMPLETED' : 'ACCOUNT_ACTIVATED',
       'profile',
       record.user_id,
-      mode === 'reset' ? 'User completed password reset.' : 'Invited user activated their ServeFlow account.'
+      isReset ? 'User completed password reset.' : 'Invited user activated their ServeFlow account.'
     );
 
     return res.json({ success: true });
@@ -1341,6 +1354,7 @@ export function registerApiRoutes(app: Express) {
       return res.status(404).json({ error: 'File no longer exists on server.' });
     }
 
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     return res.download(resolved, att.file_name);
   });
 
@@ -1658,5 +1672,9 @@ export function registerApiRoutes(app: Express) {
 
     writeAuditLog(req.user!.id, 'SETTINGS_UPDATED', 'app_settings', 'default', `${req.user!.fullName} updated ServeFlow workspace settings.`);
     res.json({ success: true });
+  });
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
   });
 }
