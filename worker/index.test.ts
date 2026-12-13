@@ -170,3 +170,37 @@ test('Worker end-to-end bootstrap, login, workspace fetch, unknown API 404, and 
   assert.equal(notFoundRes.status, 404);
   assert.equal(((await notFoundRes.json()) as any).error, 'API endpoint not found.');
 });
+
+test('public/_headers uses valid Cloudflare Workers Static Assets syntax without block comments', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const raw = readFileSync(resolve(process.cwd(), 'public/_headers'), 'utf8');
+  const lines = raw.split(/\r?\n/);
+
+  let inRule = false;
+  let ruleCount = 0;
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    if (trimmed.startsWith('/')) {
+      inRule = true;
+      ruleCount++;
+      continue;
+    }
+    assert.ok(inRule, `Header line appeared before path rule: ${rawLine}`);
+    assert.ok(trimmed.includes(':'), `Expected colon-separated header pair: ${rawLine}`);
+    const colonIdx = trimmed.indexOf(':');
+    const name = trimmed.slice(0, colonIdx).trim();
+    const val = trimmed.slice(colonIdx + 1).trim();
+    assert.ok(name && !name.includes(' '), `Invalid header name: ${name}`);
+    assert.ok(val.length > 0, `Empty header value for ${name}`);
+  }
+
+  assert.equal(ruleCount, 3);
+  assert.match(raw, /X-Content-Type-Options:\s*nosniff/);
+  assert.match(raw, /X-Frame-Options:\s*DENY/);
+  assert.match(raw, /Referrer-Policy:\s*strict-origin-when-cross-origin/);
+  assert.match(raw, /Permissions-Policy:\s*camera=\(\), microphone=\(\), geolocation=\(\)/);
+  assert.match(raw, /Cache-Control:\s*no-cache/);
+  assert.match(raw, /Cache-Control:\s*public, max-age=31536000, immutable/);
+});
