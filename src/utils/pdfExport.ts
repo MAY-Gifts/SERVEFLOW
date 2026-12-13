@@ -32,10 +32,10 @@ export function downloadMediaTeamPdfReport(params: {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
 
   // Header band
-  doc.setFillColor(53, 70, 41); // #354629 Deep Forest Green
+  doc.setFillColor(7, 59, 48); // #073B30 Forest Green
   doc.rect(0, 0, 595, 92, 'F');
 
-  doc.setTextColor(255, 253, 245);
+  doc.setTextColor(255, 255, 255);
   doc.setFontSize(20);
   doc.setFont('helvetica', 'bold');
   doc.text('ServeFlow', 40, 38);
@@ -46,7 +46,7 @@ export function downloadMediaTeamPdfReport(params: {
   doc.text(`Reporting Period: ${periodLabel}   |   Generated: ${new Date().toLocaleDateString()}`, 40, 72);
 
   // Summary Metrics
-  doc.setTextColor(41, 45, 37);
+  doc.setTextColor(28, 48, 41); // #1C3029 Primary Text
   doc.setFontSize(13);
   doc.setFont('helvetica', 'bold');
   doc.text('Departmental Summary', 40, 128);
@@ -84,7 +84,7 @@ export function downloadMediaTeamPdfReport(params: {
   doc.text('Status', 430, y);
   doc.text('Deadline', 515, y);
   y += 6;
-  doc.setDrawColor(168, 178, 139);
+  doc.setDrawColor(120, 134, 90); // #78865A Olive Green
   doc.line(40, y, 555, y);
   y += 14;
 

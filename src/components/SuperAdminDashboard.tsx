@@ -13,12 +13,28 @@ import {
   UserCog,
   Users,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  AnimatedCounter,
+  ConfirmDialog,
+  EmptyState,
+  SF_MOTION,
+  StaggerCard,
+  StaggerGrid,
+  StatusDistributionChart,
+  StatusText,
+  TeamWorkloadBars,
+} from './DesignSystem';
 import { ShellLayout, type NavItem } from './ShellLayout';
-import { EmptyState, NotificationsView, ReportsView } from './SharedModules';
-import { StatusText, TaskDetailDrawer } from './TaskDetailDrawer';
+import { NotificationsView, ReportsView } from './SharedModules';
+import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { apiRequest } from '../utils/apiClient';
+import { buildMemberWorkloads, buildStatusBreakdown } from '../utils/dashboardAnalytics';
 import { calculateTaskStats, getEffectiveTaskStatus } from '../utils/serveflowLogic';
 import type { DepartmentTask, RoleCode, UserProfile, WorkspacePayload } from '../types';
+
+const inputClass =
+  'w-full px-3.5 py-2.5 rounded-xl border border-[#78865A]/35 bg-[#FFFFFF] text-sm text-[#1C3029] placeholder:text-[#718177]/65 transition-colors focus:outline-none focus:border-[#073B30] focus:ring-2 focus:ring-[#073B30]/15';
 
 export function SuperAdminDashboard({
   user,
@@ -40,6 +56,7 @@ export function SuperAdminDashboard({
   const [selectedTask, setSelectedTask] = useState<DepartmentTask | null>(null);
   const [busy, setBusy] = useState(false);
   const [errMsg, setErrMsg] = useState('');
+  const [confirmToggleUser, setConfirmToggleUser] = useState<UserProfile | null>(null);
 
   // User provisioning form state
   const [showCreateUser, setShowCreateUser] = useState(false);
@@ -66,7 +83,7 @@ export function SuperAdminDashboard({
   const [taskSearch, setTaskSearch] = useState('');
   const [taskStatusFilter, setTaskStatusFilter] = useState('ALL');
 
-  // Settings state
+  // Settings state (Church & Department Configuration only)
   const [orgName, setOrgName] = useState(workspace.organization.name);
   const [orgAddress, setOrgAddress] = useState(workspace.organization.address);
   const [orgEmail, setOrgEmail] = useState(workspace.organization.contactEmail);
@@ -78,14 +95,16 @@ export function SuperAdminDashboard({
 
   const unreadNotifs = workspace.notifications.filter((n) => !n.isRead).length;
   const stats = calculateTaskStats(workspace.tasks);
+  const statusBreakdown = buildStatusBreakdown(workspace.tasks);
+  const memberWorkloads = buildMemberWorkloads(workspace.users, workspace.tasks);
   const activeUsersCount = workspace.users.filter((u) => u.isActive).length;
   const currentHods = workspace.users.filter((u) => u.role === 'HOD' && u.isActive);
 
   const navItems: NavItem[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'user-management', label: 'User Management', icon: Users },
-    { id: 'hod-management', label: 'HOD Management', icon: UserCog },
-    { id: 'media-team', label: 'Media Team', icon: Shield },
+    { id: 'user-management', label: 'User Management', mobileLabel: 'Users', icon: Users },
+    { id: 'hod-management', label: 'HOD Management', mobileLabel: 'HOD', icon: UserCog },
+    { id: 'media-team', label: 'Media Team', mobileLabel: 'Team', icon: Shield },
     { id: 'task-overview', label: 'Task Overview', icon: CheckSquare },
     { id: 'reports', label: 'Reports', icon: FileBarChart2 },
     { id: 'audit-logs', label: 'Audit Logs', icon: ClipboardList },
@@ -155,7 +174,9 @@ export function SuperAdminDashboard({
     }
   };
 
-  const handleToggleActive = async (target: UserProfile) => {
+  const handleConfirmToggleActive = async () => {
+    if (!confirmToggleUser) return;
+    const target = confirmToggleUser;
     setBusy(true);
     setErrMsg('');
     try {
@@ -163,6 +184,7 @@ export function SuperAdminDashboard({
         method: 'PATCH',
         body: JSON.stringify({ isActive: !target.isActive }),
       });
+      setConfirmToggleUser(null);
       await onRefresh();
       onNotify(target.isActive ? 'Account deactivated.' : 'Account reactivated.');
     } catch (err: any) {
@@ -268,142 +290,191 @@ export function SuperAdminDashboard({
         </div>
       )}
 
-      {generatedLink && (
-        <div className="mb-5 p-4 rounded-2xl bg-[#FFFDF5] border border-[#657442] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-[#354629]">{generatedLink.label}</p>
-            <p className="text-xs font-mono-tabular text-[#292D25] truncate mt-0.5">{generatedLink.url}</p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard?.writeText(generatedLink.url);
-                onNotify('Link copied to clipboard.');
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#354629] text-[#FFFDF5] text-xs font-semibold"
-            >
-              <Copy className="w-3.5 h-3.5" />
-              <span>Copy Link</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setGeneratedLink(null)}
-              className="px-2.5 py-1.5 rounded-lg border border-[#A8B28B]/45 text-xs"
-            >
-              Dismiss
-            </button>
-          </div>
-        </div>
-      )}
+      <AnimatePresence>
+        {generatedLink && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={SF_MOTION.dropdown}
+            className="mb-5 p-4 rounded-2xl bg-[#DDF2E8]/60 border border-[#073B30]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#073B30]">{generatedLink.label}</p>
+              <p className="text-xs font-mono-tabular text-[#1C3029] truncate mt-0.5">{generatedLink.url}</p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(generatedLink.url);
+                  onNotify('Link copied to clipboard.');
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#073B30] text-[#FFFFFF] text-xs font-semibold cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy Link</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setGeneratedLink(null)}
+                className="px-2.5 py-1.5 rounded-xl border border-[#78865A]/35 bg-[#FFFFFF] text-xs font-semibold cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* OVERVIEW */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
             <div>
-              <p className="text-xs font-semibold text-[#657442]">Super Administrator Console</p>
-              <h2 className="text-xl font-extrabold text-[#292D25] mt-0.5">
+              <p className="text-xs font-semibold text-[#78865A]">Super Administrator Console</p>
+              <h2 className="text-xl font-extrabold text-[#1C3029] mt-0.5">
                 {workspace.organization.name} — {workspace.department.name}
               </h2>
-              <p className="text-xs text-[#292D25]/70 mt-1">
+              <p className="text-xs text-[#718177] mt-1">
                 Live platform metrics derived from verified database records.
               </p>
             </div>
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.98 }}
+              transition={SF_MOTION.buttonTap}
               onClick={() => {
                 onSelectTab('user-management');
                 setShowCreateUser(true);
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#354629] hover:bg-[#29361F] text-[#FFFDF5] text-xs font-semibold shrink-0"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold shrink-0 transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Invite Media Team User</span>
-            </button>
+            </motion.button>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-5">
-              <p className="text-xs font-semibold text-[#292D25]/65">Registered Members</p>
-              <p className="text-2xl font-bold font-mono-tabular mt-1">{workspace.users.length}</p>
-              <p className="text-[11px] text-[#292D25]/60 mt-1">
+          <StaggerGrid className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-5 shadow-xs">
+              <p className="text-xs font-semibold text-[#718177]">Registered Members</p>
+              <p className="text-2xl font-bold text-[#1C3029] mt-1">
+                <AnimatedCounter value={workspace.users.length} />
+              </p>
+              <p className="text-[11px] text-[#718177] mt-1">
                 {activeUsersCount} active {activeUsersCount === 1 ? 'account' : 'accounts'}
               </p>
-            </div>
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-5">
-              <p className="text-xs font-semibold text-[#292D25]/65">Total Tasks</p>
-              <p className="text-2xl font-bold font-mono-tabular mt-1">{stats.total}</p>
-              <p className="text-[11px] text-[#292D25]/60 mt-1">
+            </StaggerCard>
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-5 shadow-xs">
+              <p className="text-xs font-semibold text-[#718177]">Total Tasks</p>
+              <p className="text-2xl font-bold text-[#1C3029] mt-1">
+                <AnimatedCounter value={stats.total} />
+              </p>
+              <p className="text-[11px] text-[#718177] mt-1">
                 {stats.approved} approved · {stats.pending + stats.inProgress} active
               </p>
-            </div>
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-5">
-              <p className="text-xs font-semibold text-[#292D25]/65">Awaiting HOD Review</p>
-              <p className="text-2xl font-bold font-mono-tabular text-[#657442] mt-1">
-                {stats.submittedForReview}
+            </StaggerCard>
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-5 shadow-xs">
+              <p className="text-xs font-semibold text-[#718177]">Awaiting HOD Review</p>
+              <p className="text-2xl font-bold text-[#174D3C] mt-1">
+                <AnimatedCounter value={stats.submittedForReview} />
               </p>
-              <p className="text-[11px] text-[#292D25]/60 mt-1">Pending verification</p>
-            </div>
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-5">
-              <p className="text-xs font-semibold text-[#292D25]/65">Overdue Tasks</p>
-              <p className="text-2xl font-bold font-mono-tabular text-red-700 mt-1">{stats.overdue}</p>
-              <p className="text-[11px] text-[#292D25]/60 mt-1">
+              <p className="text-[11px] text-[#718177] mt-1">Pending verification</p>
+            </StaggerCard>
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-5 shadow-xs">
+              <p className="text-xs font-semibold text-[#718177]">Overdue Tasks</p>
+              <p className="text-2xl font-bold text-red-700 mt-1">
+                <AnimatedCounter value={stats.overdue} />
+              </p>
+              <p className="text-[11px] text-[#718177] mt-1">
                 {stats.completionRate === null ? 'No completion data yet' : `${stats.completionRate}% approved`}
               </p>
-            </div>
-          </div>
+            </StaggerCard>
+          </StaggerGrid>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6 space-y-4">
+            <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-4 shadow-xs">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-[#292D25]">Current Media Team Leadership</h3>
+                <h3 className="text-sm font-bold text-[#1C3029]">Department Task Distribution</h3>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('task-overview')}
+                  className="text-xs font-semibold text-[#073B30] hover:underline cursor-pointer"
+                >
+                  Inspect Tasks
+                </button>
+              </div>
+              <StatusDistributionChart items={statusBreakdown} />
+            </div>
+
+            <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#1C3029]">Team Workload Overview</h3>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('media-team')}
+                  className="text-xs font-semibold text-[#073B30] hover:underline cursor-pointer"
+                >
+                  Media Team
+                </button>
+              </div>
+              <TeamWorkloadBars workloads={memberWorkloads} limit={5} />
+            </div>
+
+            <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#1C3029]">Current Media Team Leadership</h3>
                 <button
                   type="button"
                   onClick={() => onSelectTab('hod-management')}
-                  className="text-xs font-semibold text-[#354629] hover:underline"
+                  className="text-xs font-semibold text-[#073B30] hover:underline cursor-pointer"
                 >
                   Manage HOD
                 </button>
               </div>
               {currentHods.length === 0 ? (
-                <p className="text-xs text-[#292D25]/65">
+                <p className="text-xs text-[#718177]">
                   No Head of Department appointed yet. Use HOD Management to appoint one.
                 </p>
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {currentHods.map((h) => (
-                    <div key={h.id} className="p-3 rounded-xl bg-[#F7F5E9] flex items-center justify-between text-xs">
+                    <div
+                      key={h.id}
+                      className="p-3.5 rounded-xl bg-[#F5F3E9]/70 border border-[#78865A]/15 flex items-center justify-between text-xs"
+                    >
                       <div>
-                        <p className="font-bold text-[#292D25]">{h.fullName}</p>
-                        <p className="text-[#292D25]/65">{h.email} · {h.teamUnit}</p>
+                        <p className="font-bold text-[#1C3029]">{h.fullName}</p>
+                        <p className="text-[#718177]">
+                          {h.email} · {h.teamUnit}
+                        </p>
                       </div>
-                      <span className="font-semibold text-[#354629]">HOD</span>
+                      <span className="font-semibold text-[#073B30]">HOD</span>
                     </div>
                   ))}
                 </div>
               )}
             </div>
 
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6 space-y-4">
+            <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-4 shadow-xs">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-[#292D25]">Recent Audit Events</h3>
+                <h3 className="text-sm font-bold text-[#1C3029]">Recent Audit Events</h3>
                 <button
                   type="button"
                   onClick={() => onSelectTab('audit-logs')}
-                  className="text-xs font-semibold text-[#354629] hover:underline"
+                  className="text-xs font-semibold text-[#073B30] hover:underline cursor-pointer"
                 >
                   View all
                 </button>
               </div>
               {workspace.auditLogs.length === 0 ? (
-                <p className="text-xs text-[#292D25]/65">No administrative events recorded yet.</p>
+                <p className="text-xs text-[#718177]">No administrative events recorded yet.</p>
               ) : (
-                <div className="space-y-2.5">
+                <div className="divide-y divide-[#78865A]/15">
                   {workspace.auditLogs.slice(0, 5).map((log) => (
-                    <div key={log.id} className="text-xs pb-2 border-b border-[#A8B28B]/20 last:border-none">
-                      <p className="font-semibold text-[#292D25]">{log.details}</p>
-                      <p className="text-[#292D25]/60 font-mono-tabular mt-0.5">
+                    <div key={log.id} className="text-xs py-2.5 first:pt-0 last:pb-0">
+                      <p className="font-semibold text-[#1C3029]">{log.details}</p>
+                      <p className="text-[#718177] font-mono-tabular mt-0.5">
                         {log.action} · {new Date(log.createdAt).toLocaleString()}
                       </p>
                     </div>
@@ -418,174 +489,220 @@ export function SuperAdminDashboard({
       {/* USER MANAGEMENT */}
       {activeTab === 'user-management' && (
         <div className="space-y-6">
-          <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
             <div>
-              <h2 className="text-base font-bold text-[#292D25]">User & Access Provisioning</h2>
-              <p className="text-xs text-[#292D25]/65">
+              <h2 className="text-base font-bold text-[#1C3029]">User & Access Provisioning</h2>
+              <p className="text-xs text-[#718177] mt-0.5">
                 Invite Media Team members, assign roles, reset access, or deactivate accounts.
               </p>
             </div>
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.98 }}
+              transition={SF_MOTION.buttonTap}
               onClick={() => setShowCreateUser(!showCreateUser)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#354629] hover:bg-[#29361F] text-[#FFFDF5] text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Create / Invite User</span>
-            </button>
+            </motion.button>
           </div>
 
-          {showCreateUser && (
-            <form onSubmit={handleCreateUser} className="bg-[#FFFDF5] border border-[#A8B28B]/45 rounded-2xl p-6 space-y-4">
-              <h3 className="text-sm font-bold text-[#292D25]">Provision New Media Team Account</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div>
-                  <label htmlFor="cu-name" className="block text-xs font-semibold mb-1">Full Name</label>
-                  <input
-                    id="cu-name"
-                    type="text"
-                    required
-                    value={newFullName}
-                    onChange={(e) => setNewFullName(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
-                  />
+          <AnimatePresence>
+            {showCreateUser && (
+              <motion.form
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={SF_MOTION.dropdown}
+                onSubmit={handleCreateUser}
+                className="bg-[#FFFFFF] border border-[#78865A]/30 rounded-2xl p-6 space-y-4 shadow-xs"
+              >
+                <h3 className="text-sm font-bold text-[#1C3029]">Provision New Media Team Account</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div>
+                    <label htmlFor="cu-name" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                      Full Name
+                    </label>
+                    <input
+                      id="cu-name"
+                      type="text"
+                      required
+                      value={newFullName}
+                      onChange={(e) => setNewFullName(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="cu-email" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                      Email Address
+                    </label>
+                    <input
+                      id="cu-email"
+                      type="email"
+                      required
+                      value={newEmail}
+                      onChange={(e) => setNewEmail(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="cu-phone" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                      Phone (Optional)
+                    </label>
+                    <input
+                      id="cu-phone"
+                      type="tel"
+                      value={newPhone}
+                      onChange={(e) => setNewPhone(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="cu-role" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                      Role
+                    </label>
+                    <select
+                      id="cu-role"
+                      value={newRole}
+                      onChange={(e) => setNewRole(e.target.value as RoleCode)}
+                      className={inputClass}
+                    >
+                      <option value="MEMBER">Media Team Member</option>
+                      <option value="HOD">Head of Department (HOD)</option>
+                      <option value="SUPER_ADMIN">Super Administrator</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="cu-unit" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                      Media Unit
+                    </label>
+                    <select
+                      id="cu-unit"
+                      value={newUnit}
+                      onChange={(e) => setNewUnit(e.target.value)}
+                      className={inputClass}
+                    >
+                      <option value="Graphics & Visuals">Graphics & Visuals</option>
+                      <option value="Projection & Slides">Projection & Slides</option>
+                      <option value="Livestream & Broadcast">Livestream & Broadcast</option>
+                      <option value="Camera Operations">Camera Operations</option>
+                      <option value="Audio-Visual Technical">Audio-Visual Technical</option>
+                      <option value="Media Documentation">Media Documentation</option>
+                      <option value="Leadership">Leadership</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="cu-pw" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                      Temporary Password (Optional)
+                    </label>
+                    <input
+                      id="cu-pw"
+                      type="password"
+                      value={initialPassword}
+                      onChange={(e) => setInitialPassword(e.target.value)}
+                      placeholder="Leave blank for activation link"
+                      className={inputClass}
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label htmlFor="cu-email" className="block text-xs font-semibold mb-1">Email Address</label>
-                  <input
-                    id="cu-email"
-                    type="email"
-                    required
-                    value={newEmail}
-                    onChange={(e) => setNewEmail(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cu-phone" className="block text-xs font-semibold mb-1">Phone (Optional)</label>
-                  <input
-                    id="cu-phone"
-                    type="tel"
-                    value={newPhone}
-                    onChange={(e) => setNewPhone(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cu-role" className="block text-xs font-semibold mb-1">Role</label>
-                  <select
-                    id="cu-role"
-                    value={newRole}
-                    onChange={(e) => setNewRole(e.target.value as RoleCode)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateUser(false)}
+                    className="px-3.5 py-2 rounded-xl border border-[#78865A]/35 text-xs font-semibold text-[#1C3029] cursor-pointer"
                   >
-                    <option value="MEMBER">Media Team Member</option>
-                    <option value="HOD">Head of Department (HOD)</option>
-                    <option value="SUPER_ADMIN">Super Administrator</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="cu-unit" className="block text-xs font-semibold mb-1">Media Unit</label>
-                  <select
-                    id="cu-unit"
-                    value={newUnit}
-                    onChange={(e) => setNewUnit(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="px-4 py-2 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold cursor-pointer"
                   >
-                    <option value="Graphics & Visuals">Graphics & Visuals</option>
-                    <option value="Projection & Slides">Projection & Slides</option>
-                    <option value="Livestream & Broadcast">Livestream & Broadcast</option>
-                    <option value="Camera Operations">Camera Operations</option>
-                    <option value="Audio-Visual Technical">Audio-Visual Technical</option>
-                    <option value="Media Documentation">Media Documentation</option>
-                    <option value="Leadership">Leadership</option>
-                  </select>
+                    {busy ? 'Creating...' : 'Provision Account'}
+                  </button>
                 </div>
-                <div>
-                  <label htmlFor="cu-pw" className="block text-xs font-semibold mb-1">
-                    Temporary Password (Optional)
-                  </label>
-                  <input
-                    id="cu-pw"
-                    type="password"
-                    value={initialPassword}
-                    onChange={(e) => setInitialPassword(e.target.value)}
-                    placeholder="Leave blank for activation link"
-                    className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
-                  />
-                </div>
-              </div>
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setShowCreateUser(false)} className="px-3.5 py-2 rounded-xl border border-[#A8B28B]/45 text-xs font-semibold">
-                  Cancel
-                </button>
-                <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-[#354629] text-[#FFFDF5] text-xs font-semibold">
-                  {busy ? 'Creating...' : 'Provision Account'}
-                </button>
-              </div>
-            </form>
-          )}
+              </motion.form>
+            )}
+          </AnimatePresence>
 
-          {editingUser && (
-            <form onSubmit={handleSaveEditUser} className="bg-[#FFFDF5] border border-[#657442] rounded-2xl p-6 space-y-4">
-              <h3 className="text-sm font-bold text-[#292D25]">Edit User: {editingUser.fullName}</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Full Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
-                  />
+          <AnimatePresence>
+            {editingUser && (
+              <motion.form
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={SF_MOTION.dropdown}
+                onSubmit={handleSaveEditUser}
+                className="bg-[#FFFFFF] border border-[#073B30]/35 rounded-2xl p-6 space-y-4 shadow-xs"
+              >
+                <h3 className="text-sm font-bold text-[#1C3029]">Edit User: {editingUser.fullName}</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#1C3029] mb-1">Full Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#1C3029] mb-1">Phone</label>
+                    <input
+                      type="tel"
+                      value={editPhone}
+                      onChange={(e) => setEditPhone(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#1C3029] mb-1">Unit</label>
+                    <input
+                      type="text"
+                      value={editUnit}
+                      onChange={(e) => setEditUnit(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#1C3029] mb-1">Role</label>
+                    <select
+                      value={editRole}
+                      onChange={(e) => setEditRole(e.target.value as RoleCode)}
+                      className={inputClass}
+                    >
+                      <option value="MEMBER">MEMBER</option>
+                      <option value="HOD">HOD</option>
+                      <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                    </select>
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Phone</label>
-                  <input
-                    type="tel"
-                    value={editPhone}
-                    onChange={(e) => setEditPhone(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Unit</label>
-                  <input
-                    type="text"
-                    value={editUnit}
-                    onChange={(e) => setEditUnit(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Role</label>
-                  <select
-                    value={editRole}
-                    onChange={(e) => setEditRole(e.target.value as RoleCode)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingUser(null)}
+                    className="px-3.5 py-2 rounded-xl border border-[#78865A]/35 text-xs font-semibold text-[#1C3029] cursor-pointer"
                   >
-                    <option value="MEMBER">MEMBER</option>
-                    <option value="HOD">HOD</option>
-                    <option value="SUPER_ADMIN">SUPER_ADMIN</option>
-                  </select>
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="px-4 py-2 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold cursor-pointer"
+                  >
+                    Save Changes
+                  </button>
                 </div>
-              </div>
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setEditingUser(null)} className="px-3.5 py-2 rounded-xl border border-[#A8B28B]/45 text-xs font-semibold">
-                  Cancel
-                </button>
-                <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-[#354629] text-[#FFFDF5] text-xs font-semibold">
-                  Save Changes
-                </button>
-              </div>
-            </form>
-          )}
+              </motion.form>
+            )}
+          </AnimatePresence>
 
-          <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl overflow-hidden">
+          <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#F7F5E9] text-[#292D25]/70 font-semibold">
+                <thead className="bg-[#F5F3E9]/80 text-[#718177] font-semibold">
                   <tr>
                     <th className="px-5 py-3">Name & Email</th>
                     <th className="px-5 py-3">Role</th>
@@ -594,19 +711,17 @@ export function SuperAdminDashboard({
                     <th className="px-5 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#A8B28B]/20">
+                <tbody className="divide-y divide-[#78865A]/15">
                   {workspace.users.map((u) => (
-                    <tr key={u.id}>
+                    <tr key={u.id} className="hover:bg-[#F5F3E9]/45 transition-colors">
                       <td className="px-5 py-3.5">
-                        <p className="font-semibold text-[#292D25]">{u.fullName}</p>
-                        <p className="text-[#292D25]/65">{u.email}</p>
+                        <p className="font-semibold text-[#1C3029]">{u.fullName}</p>
+                        <p className="text-[#718177]">{u.email}</p>
                       </td>
-                      <td className="px-5 py-3.5 font-semibold text-[#354629]">{u.role}</td>
-                      <td className="px-5 py-3.5 text-[#292D25]/80">{u.teamUnit}</td>
+                      <td className="px-5 py-3.5 font-semibold text-[#073B30]">{u.role}</td>
+                      <td className="px-5 py-3.5 text-[#1C3029]">{u.teamUnit}</td>
                       <td className="px-5 py-3.5">
-                        <span className={u.isActive ? 'text-[#354629] font-semibold' : 'text-red-700 font-semibold'}>
-                          {u.isActive ? 'Active' : 'Inactive'}
-                        </span>
+                        <StatusText status={u.isActive ? 'Active' : 'Inactive'} />
                       </td>
                       <td className="px-5 py-3.5 text-right space-x-2 whitespace-nowrap">
                         <button
@@ -618,7 +733,7 @@ export function SuperAdminDashboard({
                             setEditUnit(u.teamUnit);
                             setEditRole(u.role);
                           }}
-                          className="px-2.5 py-1 rounded-lg border border-[#A8B28B]/45 font-semibold hover:bg-[#F7F5E9]"
+                          className="px-3 py-1.5 rounded-xl border border-[#78865A]/35 font-semibold text-[#1C3029] hover:bg-[#F5F3E9] cursor-pointer"
                         >
                           Edit
                         </button>
@@ -626,7 +741,7 @@ export function SuperAdminDashboard({
                           type="button"
                           disabled={busy}
                           onClick={() => handleResetAccess(u)}
-                          className="px-2.5 py-1 rounded-lg border border-[#A8B28B]/45 font-semibold hover:bg-[#F7F5E9]"
+                          className="px-3 py-1.5 rounded-xl border border-[#78865A]/35 font-semibold text-[#1C3029] hover:bg-[#F5F3E9] cursor-pointer"
                         >
                           Reset Access
                         </button>
@@ -634,11 +749,11 @@ export function SuperAdminDashboard({
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => handleToggleActive(u)}
-                            className={`px-2.5 py-1 rounded-lg border font-semibold ${
+                            onClick={() => setConfirmToggleUser(u)}
+                            className={`px-3 py-1.5 rounded-xl border font-semibold cursor-pointer ${
                               u.isActive
                                 ? 'border-red-200 text-red-700 hover:bg-red-50'
-                                : 'border-[#657442] text-[#354629] hover:bg-[#F7F5E9]'
+                                : 'border-[#073B30]/35 text-[#073B30] hover:bg-[#DDF2E8]/45'
                             }`}
                           >
                             {u.isActive ? 'Deactivate' : 'Reactivate'}
@@ -657,20 +772,22 @@ export function SuperAdminDashboard({
       {/* HOD MANAGEMENT */}
       {activeTab === 'hod-management' && (
         <div className="space-y-6">
-          <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6 space-y-4">
-            <h2 className="text-base font-bold text-[#292D25]">Appoint or Transfer Media Team HOD</h2>
-            <p className="text-xs text-[#292D25]/70">
+          <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-4 shadow-xs">
+            <h2 className="text-base font-bold text-[#1C3029]">Appoint or Transfer Media Team HOD</h2>
+            <p className="text-xs text-[#718177]">
               Select an active Media Team member to appoint as Head of Department.
             </p>
             <form onSubmit={handleAppointHod} className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
               <div>
-                <label htmlFor="hod-select" className="block text-xs font-semibold mb-1">Select Member</label>
+                <label htmlFor="hod-select" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                  Select Member
+                </label>
                 <select
                   id="hod-select"
                   required
                   value={appointUserId}
                   onChange={(e) => setAppointUserId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+                  className={inputClass}
                 >
                   <option value="">Choose team member</option>
                   {workspace.users
@@ -682,36 +799,44 @@ export function SuperAdminDashboard({
                     ))}
                 </select>
               </div>
-              <label className="inline-flex items-center gap-2 text-xs text-[#292D25] pb-2 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs text-[#1C3029] pb-2.5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={demotePrevHod}
                   onChange={(e) => setDemotePrevHod(e.target.checked)}
+                  className="accent-[#073B30]"
                 />
                 <span>Transition previous HOD to Member</span>
               </label>
-              <button
+              <motion.button
                 type="submit"
                 disabled={busy || !appointUserId}
-                className="px-4 py-2.5 rounded-xl bg-[#354629] text-[#FFFDF5] text-xs font-semibold disabled:opacity-40"
+                whileTap={{ scale: 0.98 }}
+                transition={SF_MOTION.buttonTap}
+                className="px-4 py-2.5 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold disabled:opacity-40 transition-colors cursor-pointer"
               >
                 Confirm HOD Appointment
-              </button>
+              </motion.button>
             </form>
           </div>
 
-          <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6 space-y-3">
-            <h3 className="text-sm font-bold text-[#292D25]">Active Heads of Department</h3>
+          <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-3 shadow-xs">
+            <h3 className="text-sm font-bold text-[#1C3029]">Active Heads of Department</h3>
             {currentHods.length === 0 ? (
-              <p className="text-xs text-[#292D25]/65">No HOD is currently appointed.</p>
+              <p className="text-xs text-[#718177]">No HOD is currently appointed.</p>
             ) : (
               currentHods.map((h) => (
-                <div key={h.id} className="p-4 rounded-xl bg-[#F7F5E9] flex items-center justify-between text-xs">
+                <div
+                  key={h.id}
+                  className="p-4 rounded-xl bg-[#F5F3E9]/70 border border-[#78865A]/15 flex items-center justify-between text-xs"
+                >
                   <div>
-                    <p className="font-bold text-[#292D25]">{h.fullName}</p>
-                    <p className="text-[#292D25]/65">{h.email} · {h.teamUnit}</p>
+                    <p className="font-bold text-[#1C3029]">{h.fullName}</p>
+                    <p className="text-[#718177]">
+                      {h.email} · {h.teamUnit}
+                    </p>
                   </div>
-                  <span className="font-semibold text-[#354629]">Appointed HOD</span>
+                  <span className="font-semibold text-[#073B30]">Appointed HOD</span>
                 </div>
               ))
             )}
@@ -722,23 +847,23 @@ export function SuperAdminDashboard({
       {/* MEDIA TEAM OVERVIEW */}
       {activeTab === 'media-team' && (
         <div className="space-y-6">
-          <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6">
-            <h2 className="text-base font-bold text-[#292D25]">{workspace.department.name}</h2>
-            <p className="text-xs text-[#292D25]/70 mt-1">{workspace.department.description}</p>
+          <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 shadow-xs">
+            <h2 className="text-base font-bold text-[#1C3029]">{workspace.department.name}</h2>
+            <p className="text-xs text-[#718177] mt-1">{workspace.department.description}</p>
           </div>
 
-          <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#A8B28B]/25">
-              <h3 className="text-sm font-bold text-[#292D25]">Team Directory & Task Progress</h3>
+          <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl overflow-hidden shadow-xs">
+            <div className="px-5 py-4 border-b border-[#78865A]/15">
+              <h3 className="text-sm font-bold text-[#1C3029]">Team Directory & Task Progress</h3>
             </div>
             {workspace.users.filter((u) => u.role !== 'SUPER_ADMIN').length === 0 ? (
-              <div className="p-8 text-center text-xs text-[#292D25]/65">
+              <div className="p-8 text-center text-xs text-[#718177]">
                 No Media Team members added yet. Provision accounts in User Management.
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F7F5E9] text-[#292D25]/70 font-semibold">
+                  <thead className="bg-[#F5F3E9]/80 text-[#718177] font-semibold">
                     <tr>
                       <th className="px-5 py-3">Member</th>
                       <th className="px-5 py-3">Role</th>
@@ -748,20 +873,24 @@ export function SuperAdminDashboard({
                       <th className="px-5 py-3 text-right">Overdue</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#A8B28B]/20">
+                  <tbody className="divide-y divide-[#78865A]/15">
                     {workspace.users
                       .filter((u) => u.role !== 'SUPER_ADMIN')
                       .map((m) => {
                         const mTasks = workspace.tasks.filter((t) => t.assignedToId === m.id);
                         const mStats = calculateTaskStats(mTasks);
                         return (
-                          <tr key={m.id}>
-                            <td className="px-5 py-3 font-semibold text-[#292D25]">{m.fullName}</td>
-                            <td className="px-5 py-3 text-[#354629] font-semibold">{m.role}</td>
-                            <td className="px-5 py-3 text-[#292D25]/70">{m.teamUnit}</td>
-                            <td className="px-5 py-3 text-right font-mono-tabular">{mStats.total}</td>
-                            <td className="px-5 py-3 text-right font-mono-tabular text-[#354629] font-semibold">{mStats.approved}</td>
-                            <td className="px-5 py-3 text-right font-mono-tabular text-red-700">{mStats.overdue}</td>
+                          <tr key={m.id} className="hover:bg-[#F5F3E9]/45 transition-colors">
+                            <td className="px-5 py-3.5 font-semibold text-[#1C3029]">{m.fullName}</td>
+                            <td className="px-5 py-3.5 text-[#073B30] font-semibold">{m.role}</td>
+                            <td className="px-5 py-3.5 text-[#718177]">{m.teamUnit}</td>
+                            <td className="px-5 py-3.5 text-right font-mono-tabular">{mStats.total}</td>
+                            <td className="px-5 py-3.5 text-right font-mono-tabular text-[#073B30] font-semibold">
+                              {mStats.approved}
+                            </td>
+                            <td className="px-5 py-3.5 text-right font-mono-tabular text-red-700">
+                              {mStats.overdue}
+                            </td>
                           </tr>
                         );
                       })}
@@ -776,18 +905,19 @@ export function SuperAdminDashboard({
       {/* TASK OVERVIEW */}
       {activeTab === 'task-overview' && (
         <div className="space-y-5">
-          <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
             <input
               type="search"
               value={taskSearch}
               onChange={(e) => setTaskSearch(e.target.value)}
               placeholder="Search tasks or assignees..."
-              className="px-3.5 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-xs sm:w-72"
+              className="px-3.5 py-2 rounded-xl border border-[#78865A]/35 bg-[#FFFFFF] text-xs text-[#1C3029] sm:w-72 focus:outline-none focus:border-[#073B30]"
             />
             <select
+              aria-label="Filter tasks by status"
               value={taskStatusFilter}
               onChange={(e) => setTaskStatusFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-xs"
+              className="px-3 py-2 rounded-xl border border-[#78865A]/35 bg-[#FFFFFF] text-xs text-[#1C3029]"
             >
               <option value="ALL">All Statuses</option>
               <option value="Pending">Pending</option>
@@ -801,14 +931,15 @@ export function SuperAdminDashboard({
 
           {filteredTasks.length === 0 ? (
             <EmptyState
+              icon={CheckSquare}
               title="You don't have any assigned tasks yet."
               description="Department tasks created by the HOD will appear here for oversight."
             />
           ) : (
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl overflow-hidden">
+            <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl overflow-hidden shadow-xs">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F7F5E9] text-[#292D25]/70 font-semibold">
+                  <thead className="bg-[#F5F3E9]/80 text-[#718177] font-semibold">
                     <tr>
                       <th className="px-5 py-3">Task</th>
                       <th className="px-5 py-3">Assignee</th>
@@ -817,20 +948,22 @@ export function SuperAdminDashboard({
                       <th className="px-5 py-3">Deadline</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#A8B28B]/20">
+                  <tbody className="divide-y divide-[#78865A]/15">
                     {filteredTasks.map((t) => (
                       <tr
                         key={t.id}
                         onClick={() => setSelectedTask(t)}
-                        className="hover:bg-[#F7F5E9]/70 cursor-pointer"
+                        className="hover:bg-[#F5F3E9]/55 cursor-pointer transition-colors"
                       >
-                        <td className="px-5 py-3.5 font-semibold text-[#292D25]">{t.title}</td>
-                        <td className="px-5 py-3.5 text-[#292D25]/80">{t.assignedToName || 'Unassigned'}</td>
-                        <td className="px-5 py-3.5">{t.priority}</td>
+                        <td className="px-5 py-3.5 font-semibold text-[#1C3029]">{t.title}</td>
+                        <td className="px-5 py-3.5 text-[#718177]">{t.assignedToName || 'Unassigned'}</td>
+                        <td className="px-5 py-3.5 text-[#1C3029]">{t.priority}</td>
                         <td className="px-5 py-3.5">
                           <StatusText status={getEffectiveTaskStatus(t)} />
                         </td>
-                        <td className="px-5 py-3.5 font-mono-tabular">{t.deadline.slice(0, 10)}</td>
+                        <td className="px-5 py-3.5 font-mono-tabular text-[#1C3029]">
+                          {t.deadline.slice(0, 10)}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -853,19 +986,19 @@ export function SuperAdminDashboard({
 
       {/* AUDIT LOGS */}
       {activeTab === 'audit-logs' && (
-        <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#A8B28B]/25 flex items-center gap-2">
-            <Activity className="w-4 h-4 text-[#657442]" />
-            <h2 className="text-sm font-bold text-[#292D25]">System Audit Logs</h2>
+        <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl overflow-hidden shadow-xs">
+          <div className="px-5 py-4 border-b border-[#78865A]/15 flex items-center gap-2">
+            <Activity className="w-4 h-4 text-[#78865A]" />
+            <h2 className="text-sm font-bold text-[#1C3029]">System Audit Logs</h2>
           </div>
           {workspace.auditLogs.length === 0 ? (
-            <div className="p-10 text-center text-xs text-[#292D25]/65">
+            <div className="p-10 text-center text-xs text-[#718177]">
               System events and administrative actions will appear here.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#F7F5E9] text-[#292D25]/70 font-semibold">
+                <thead className="bg-[#F5F3E9]/80 text-[#718177] font-semibold">
                   <tr>
                     <th className="px-5 py-3">Timestamp</th>
                     <th className="px-5 py-3">Actor</th>
@@ -873,15 +1006,15 @@ export function SuperAdminDashboard({
                     <th className="px-5 py-3">Details</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#A8B28B]/20">
+                <tbody className="divide-y divide-[#78865A]/15">
                   {workspace.auditLogs.map((log) => (
-                    <tr key={log.id}>
-                      <td className="px-5 py-3 font-mono-tabular text-[#292D25]/65 whitespace-nowrap">
+                    <tr key={log.id} className="hover:bg-[#F5F3E9]/45 transition-colors">
+                      <td className="px-5 py-3 font-mono-tabular text-[#718177] whitespace-nowrap">
                         {new Date(log.createdAt).toLocaleString()}
                       </td>
-                      <td className="px-5 py-3 font-semibold text-[#292D25]">{log.actorName || 'System'}</td>
-                      <td className="px-5 py-3 font-mono-tabular text-[#354629]">{log.action}</td>
-                      <td className="px-5 py-3 text-[#292D25]">{log.details}</td>
+                      <td className="px-5 py-3 font-semibold text-[#1C3029]">{log.actorName || 'System'}</td>
+                      <td className="px-5 py-3 font-mono-tabular text-[#073B30]">{log.action}</td>
+                      <td className="px-5 py-3 text-[#1C3029]">{log.details}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -903,107 +1036,133 @@ export function SuperAdminDashboard({
       {/* SETTINGS */}
       {activeTab === 'settings' && (
         <div className="space-y-6">
-          <form onSubmit={handleSaveSettings} className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6 space-y-5">
-            <h2 className="text-base font-bold text-[#292D25]">Church & Department Configuration</h2>
+          <form
+            onSubmit={handleSaveSettings}
+            className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-5 shadow-xs"
+          >
+            <h2 className="text-base font-bold text-[#1C3029]">Church & Department Configuration</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold mb-1">Church / Organisation Name</label>
+                <label className="block text-xs font-semibold text-[#1C3029] mb-1">
+                  Church / Organisation Name
+                </label>
                 <input
                   type="text"
                   required
                   value={orgName}
                   onChange={(e) => setOrgName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Contact Email</label>
+                <label className="block text-xs font-semibold text-[#1C3029] mb-1">Contact Email</label>
                 <input
                   type="email"
                   value={orgEmail}
                   onChange={(e) => setOrgEmail(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Contact Phone</label>
+                <label className="block text-xs font-semibold text-[#1C3029] mb-1">Contact Phone</label>
                 <input
                   type="tel"
                   value={orgPhone}
                   onChange={(e) => setOrgPhone(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Address</label>
+                <label className="block text-xs font-semibold text-[#1C3029] mb-1">Address</label>
                 <input
                   type="text"
                   value={orgAddress}
                   onChange={(e) => setOrgAddress(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Weekly Review Day</label>
+                <label className="block text-xs font-semibold text-[#1C3029] mb-1">Weekly Review Day</label>
                 <input
                   type="text"
                   value={fridayDay}
                   onChange={(e) => setFridayDay(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Sunday Service Time</label>
+                <label className="block text-xs font-semibold text-[#1C3029] mb-1">Sunday Service Time</label>
                 <input
                   type="time"
                   value={sundayTime}
                   onChange={(e) => setSundayTime(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+                  className={inputClass}
                 />
               </div>
             </div>
 
-            <div className="space-y-2 pt-2 border-t border-[#A8B28B]/20 text-xs">
-              <label className="flex items-center gap-2 cursor-pointer">
+            <div className="space-y-2.5 pt-3 border-t border-[#78865A]/15 text-xs text-[#1C3029]">
+              <label className="flex items-center gap-2.5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={requireApproval}
                   onChange={(e) => setRequireApproval(e.target.checked)}
+                  className="accent-[#073B30]"
                 />
                 <span>Require HOD verification before tasks are marked Approved</span>
               </label>
-              <label className="flex items-center gap-2 cursor-pointer">
+              <label className="flex items-center gap-2.5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={allowUploads}
                   onChange={(e) => setAllowUploads(e.target.checked)}
+                  className="accent-[#073B30]"
                 />
                 <span>Allow Media Team members to attach deliverable files on submissions</span>
               </label>
             </div>
 
-            <button
+            <motion.button
               type="submit"
               disabled={busy}
-              className="px-4 py-2.5 rounded-xl bg-[#354629] text-[#FFFDF5] text-xs font-semibold"
+              whileTap={{ scale: 0.98 }}
+              transition={SF_MOTION.buttonTap}
+              className="px-4 py-2.5 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold transition-colors cursor-pointer"
             >
               Save Settings
-            </button>
+            </motion.button>
           </form>
         </div>
       )}
 
-      {activeTaskSelected && (
-        <TaskDetailDrawer
-          task={activeTaskSelected}
-          currentUser={user}
-          users={workspace.users}
-          allowFileUploads={workspace.settings.allowMemberFileUploads}
-          onClose={() => setSelectedTask(null)}
-          onRefresh={onRefresh}
-          onNotify={onNotify}
-        />
-      )}
+      <TaskDetailDrawer
+        task={activeTaskSelected}
+        currentUser={user}
+        users={workspace.users}
+        allowFileUploads={workspace.settings.allowMemberFileUploads}
+        onClose={() => setSelectedTask(null)}
+        onRefresh={onRefresh}
+        onNotify={onNotify}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmToggleUser)}
+        title={
+          confirmToggleUser?.isActive
+            ? `Deactivate ${confirmToggleUser.fullName}?`
+            : `Reactivate ${confirmToggleUser?.fullName}?`
+        }
+        message={
+          confirmToggleUser?.isActive
+            ? 'This member will no longer be able to sign in until reactivated by a Super Admin.'
+            : 'This member will regain access to the Media Team workspace.'
+        }
+        confirmLabel={confirmToggleUser?.isActive ? 'Deactivate Account' : 'Reactivate Account'}
+        variant={confirmToggleUser?.isActive ? 'danger' : 'primary'}
+        busy={busy}
+        onConfirm={handleConfirmToggleActive}
+        onCancel={() => setConfirmToggleUser(null)}
+      />
     </ShellLayout>
   );
 }

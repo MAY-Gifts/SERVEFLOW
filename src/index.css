@@ -6,20 +6,29 @@
 
 @layer base {
   :root {
-    --sf-olive: #657442;
-    --sf-forest: #354629;
-    --sf-cream: #F7F5E9;
-    --sf-ivory: #FFFDF5;
-    --sf-sage: #A8B28B;
-    --sf-charcoal: #292D25;
+    --sf-forest: #073B30;
+    --sf-deep: #174D3C;
+    --sf-olive: #78865A;
+    --sf-cream: #F5F3E9;
+    --sf-mint: #DDF2E8;
+    --sf-white: #FFFFFF;
+    --sf-text-primary: #1C3029;
+    --sf-text-secondary: #718177;
+    --sf-sage: #78865A;
   }
 
   body {
     font-family: 'Montserrat', system-ui, -apple-system, sans-serif;
-    background-color: #F7F5E9;
-    color: #292D25;
+    background-color: #F5F3E9;
+    color: #1C3029;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  :focus-visible {
+    outline: 2px solid #073B30;
+    outline-offset: 2px;
   }
 
   .font-mono-tabular {
@@ -29,5 +38,33 @@
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes sf-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.sf-skeleton {
+  background: linear-gradient(90deg, #EDEAE0 25%, #F5F3E9 50%, #EDEAE0 75%);
+  background-size: 200% 100%;
+  animation: sf-shimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-skeleton {
+    animation: none;
+    background: #EDEAE0;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
   }
 }

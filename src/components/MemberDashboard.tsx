@@ -10,15 +10,25 @@ import {
   Sparkles,
   User,
 } from 'lucide-react';
+import { motion } from 'motion/react';
+import {
+  AnimatedCounter,
+  AnimatedProgressBar,
+  EmptyState,
+  SF_MOTION,
+  StaggerCard,
+  StaggerGrid,
+  StatusText,
+} from './DesignSystem';
 import { ShellLayout, type NavItem } from './ShellLayout';
 import {
-  EmptyState,
   MeetingsView,
   NotificationsView,
   ProfileView,
   SundayPrepView,
 } from './SharedModules';
-import { StatusText, TaskDetailDrawer } from './TaskDetailDrawer';
+import { TaskDetailDrawer } from './TaskDetailDrawer';
+import { getUpcomingDeadlines } from '../utils/dashboardAnalytics';
 import { calculateTaskStats, getEffectiveTaskStatus } from '../utils/serveflowLogic';
 import type { DepartmentTask, UserProfile, WorkspacePayload } from '../types';
 
@@ -44,9 +54,10 @@ export function MemberDashboard({
   const [selectedTask, setSelectedTask] = useState<DepartmentTask | null>(null);
   const [statusFilter, setStatusFilter] = useState('ALL');
 
-  const myTasks = workspace.tasks; // already server-scoped to this member
+  const myTasks = workspace.tasks; // server-scoped to this member
   const stats = calculateTaskStats(myTasks);
   const unreadNotifs = workspace.notifications.filter((n) => !n.isRead).length;
+  const upcomingDeadlines = getUpcomingDeadlines(myTasks, 4);
 
   const upcomingTasks = myTasks.filter((t) => {
     const eff = getEffectiveTaskStatus(t);
@@ -56,10 +67,10 @@ export function MemberDashboard({
   const approvedTasks = myTasks.filter((t) => t.status === 'Approved');
 
   const navItems: NavItem[] = [
-    { id: 'my-dashboard', label: 'My Dashboard', icon: LayoutDashboard },
-    { id: 'my-tasks', label: 'My Tasks', icon: CheckSquare, badge: upcomingTasks.length },
-    { id: 'upcoming-tasks', label: 'Upcoming Tasks', icon: Clock },
-    { id: 'submitted-tasks', label: 'Submitted Tasks', icon: Send },
+    { id: 'my-dashboard', label: 'My Dashboard', mobileLabel: 'Home', icon: LayoutDashboard },
+    { id: 'my-tasks', label: 'My Tasks', mobileLabel: 'Tasks', icon: CheckSquare, badge: upcomingTasks.length },
+    { id: 'upcoming-tasks', label: 'Upcoming Tasks', mobileLabel: 'Upcoming', icon: Clock },
+    { id: 'submitted-tasks', label: 'Submitted Tasks', mobileLabel: 'Submitted', icon: Send },
     { id: 'approved-tasks', label: 'Approved Tasks', icon: CheckCircle2 },
     { id: 'notifications', label: 'Notifications', icon: Bell, badge: unreadNotifs },
     { id: 'meetings', label: 'Meetings', icon: Calendar },
@@ -73,29 +84,29 @@ export function MemberDashboard({
 
   const renderTaskList = (list: DepartmentTask[], emptyTitle: string, emptyDesc: string) => {
     if (list.length === 0) {
-      return <EmptyState title={emptyTitle} description={emptyDesc} />;
+      return <EmptyState icon={CheckSquare} title={emptyTitle} description={emptyDesc} />;
     }
     return (
-      <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl divide-y divide-[#A8B28B]/20">
+      <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl divide-y divide-[#78865A]/15 overflow-hidden shadow-xs">
         {list.map((t) => {
           const eff = getEffectiveTaskStatus(t);
           const latestSub = t.submissions[0];
           return (
             <div
               key={t.id}
-              className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#F7F5E9]/50 transition-colors"
+              className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#F5F3E9]/55 transition-colors"
             >
               <div className="space-y-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[#292D25]/65">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[#718177]">
                   <StatusText status={eff} />
                   <span aria-hidden="true">·</span>
                   <span>{t.priority} Priority</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono-tabular">Due {t.deadline.slice(0, 10)}</span>
                 </div>
-                <h3 className="text-sm font-bold text-[#292D25]">{t.title}</h3>
+                <h3 className="text-sm font-bold text-[#1C3029]">{t.title}</h3>
                 {t.description && (
-                  <p className="text-xs text-[#292D25]/70 line-clamp-2">{t.description}</p>
+                  <p className="text-xs text-[#718177] line-clamp-2">{t.description}</p>
                 )}
                 {t.status === 'Revision Required' && latestSub?.reviewFeedback && (
                   <p className="text-xs text-amber-800 pt-1">
@@ -103,13 +114,15 @@ export function MemberDashboard({
                   </p>
                 )}
               </div>
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.98 }}
+                transition={SF_MOTION.buttonTap}
                 onClick={() => setSelectedTask(t)}
-                className="px-4 py-2 rounded-xl bg-[#354629] hover:bg-[#29361F] text-[#FFFDF5] text-xs font-semibold shrink-0"
+                className="px-4 py-2 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold shrink-0 transition-colors cursor-pointer"
               >
                 Open Task
-              </button>
+              </motion.button>
             </div>
           );
         })}
@@ -132,52 +145,132 @@ export function MemberDashboard({
       {/* MY DASHBOARD */}
       {activeTab === 'my-dashboard' && (
         <div className="space-y-6">
-          <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6">
-            <p className="text-xs font-semibold text-[#657442]">
+          <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 shadow-xs">
+            <p className="text-xs font-semibold text-[#78865A]">
               {workspace.department.name} · {user.teamUnit}
             </p>
-            <h2 className="text-xl font-extrabold text-[#292D25] mt-0.5">
+            <h2 className="text-xl font-extrabold text-[#1C3029] mt-0.5">
               Welcome back, {user.fullName}
             </h2>
-            <p className="text-xs text-[#292D25]/70 mt-1">
+            <p className="text-xs text-[#718177] mt-1">
               Review your Media Team responsibilities, submit deliverables for HOD review, and prepare for Sunday service.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-4">
-              <p className="text-[11px] font-semibold text-[#292D25]/65">Assigned to Me</p>
-              <p className="text-2xl font-bold font-mono-tabular mt-1">{stats.total}</p>
+          <StaggerGrid className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-4 shadow-xs">
+              <p className="text-[11px] font-semibold text-[#718177]">Assigned to Me</p>
+              <p className="text-2xl font-bold text-[#1C3029] mt-1">
+                <AnimatedCounter value={stats.total} />
+              </p>
+            </StaggerCard>
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-4 shadow-xs">
+              <p className="text-[11px] font-semibold text-[#718177]">Due Today</p>
+              <p className="text-2xl font-bold text-amber-700 mt-1">
+                <AnimatedCounter value={stats.dueToday} />
+              </p>
+            </StaggerCard>
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-4 shadow-xs">
+              <p className="text-[11px] font-semibold text-[#718177]">Upcoming</p>
+              <p className="text-2xl font-bold text-[#1C3029] mt-1">
+                <AnimatedCounter value={upcomingTasks.length} />
+              </p>
+            </StaggerCard>
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-4 shadow-xs">
+              <p className="text-[11px] font-semibold text-[#718177]">In Progress</p>
+              <p className="text-2xl font-bold text-[#78865A] mt-1">
+                <AnimatedCounter value={stats.inProgress} />
+              </p>
+            </StaggerCard>
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-4 shadow-xs">
+              <p className="text-[11px] font-semibold text-[#718177]">Awaiting Review</p>
+              <p className="text-2xl font-bold text-[#174D3C] mt-1">
+                <AnimatedCounter value={stats.submittedForReview} />
+              </p>
+            </StaggerCard>
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-4 shadow-xs">
+              <p className="text-[11px] font-semibold text-[#718177]">Approved</p>
+              <p className="text-2xl font-bold text-[#073B30] mt-1">
+                <AnimatedCounter value={stats.approved} />
+              </p>
+            </StaggerCard>
+          </StaggerGrid>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#1C3029]">Completion Progress</h3>
+                <span className="text-sm font-mono-tabular font-bold text-[#073B30]">
+                  {stats.completionRate === null ? '—' : `${stats.completionRate}%`}
+                </span>
+              </div>
+              {stats.total === 0 ? (
+                <p className="text-xs text-[#718177] py-2">
+                  Progress will display here once tasks are assigned to you.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  <AnimatedProgressBar
+                    value={stats.completionRate ?? 0}
+                    fillColor="#073B30"
+                    trackColor="#DDF2E8"
+                    heightClass="h-2.5"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#718177] font-mono-tabular">
+                    <span>{stats.approved} approved</span>
+                    <span>{stats.submittedForReview} in review</span>
+                    <span className={stats.overdue > 0 ? 'text-red-700 font-semibold' : ''}>
+                      {stats.overdue} overdue
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-4">
-              <p className="text-[11px] font-semibold text-[#292D25]/65">Due Today</p>
-              <p className="text-2xl font-bold font-mono-tabular text-amber-700 mt-1">{stats.dueToday}</p>
-            </div>
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-4">
-              <p className="text-[11px] font-semibold text-[#292D25]/65">Upcoming</p>
-              <p className="text-2xl font-bold font-mono-tabular mt-1">{upcomingTasks.length}</p>
-            </div>
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-4">
-              <p className="text-[11px] font-semibold text-[#292D25]/65">In Progress</p>
-              <p className="text-2xl font-bold font-mono-tabular text-[#657442] mt-1">{stats.inProgress}</p>
-            </div>
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-4">
-              <p className="text-[11px] font-semibold text-[#292D25]/65">Awaiting Review</p>
-              <p className="text-2xl font-bold font-mono-tabular text-[#354629] mt-1">{stats.submittedForReview}</p>
-            </div>
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-4">
-              <p className="text-[11px] font-semibold text-[#292D25]/65">Approved</p>
-              <p className="text-2xl font-bold font-mono-tabular text-[#354629] mt-1">{stats.approved}</p>
+
+            <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-3 shadow-xs">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#1C3029]">Upcoming Deadlines</h3>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('upcoming-tasks')}
+                  className="text-xs font-semibold text-[#073B30] hover:underline cursor-pointer"
+                >
+                  View all
+                </button>
+              </div>
+              {upcomingDeadlines.length === 0 ? (
+                <p className="text-xs text-[#718177] py-2">No upcoming deadlines pending right now.</p>
+              ) : (
+                <div className="divide-y divide-[#78865A]/15">
+                  {upcomingDeadlines.map((t) => (
+                    <div key={t.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[#1C3029] truncate">{t.title}</p>
+                        <p className="text-[#718177] font-mono-tabular mt-0.5">
+                          Due {t.deadline.slice(0, 10)} · {t.priority} Priority
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedTask(t)}
+                        className="px-3 py-1.5 rounded-lg border border-[#073B30]/30 text-[#073B30] font-semibold hover:bg-[#DDF2E8]/45 transition-colors cursor-pointer shrink-0"
+                      >
+                        Open
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#292D25]">Active Responsibilities</h3>
+              <h3 className="text-sm font-bold text-[#1C3029]">Active Responsibilities</h3>
               <button
                 type="button"
                 onClick={() => onSelectTab('my-tasks')}
-                className="text-xs font-semibold text-[#354629] hover:underline"
+                className="text-xs font-semibold text-[#073B30] hover:underline cursor-pointer"
               >
                 View all tasks
               </button>
@@ -194,13 +287,13 @@ export function MemberDashboard({
       {/* MY TASKS */}
       {activeTab === 'my-tasks' && (
         <div className="space-y-5">
-          <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-sm font-bold text-[#292D25]">All My Tasks ({myTasks.length})</h2>
+          <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+            <h2 className="text-sm font-bold text-[#1C3029]">All My Tasks ({myTasks.length})</h2>
             <select
               aria-label="Filter tasks by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-xs"
+              className="px-3 py-2 rounded-xl border border-[#78865A]/35 bg-[#FFFFFF] text-xs text-[#1C3029]"
             >
               <option value="ALL">All Statuses</option>
               <option value="Pending">Pending</option>
@@ -223,7 +316,7 @@ export function MemberDashboard({
       {/* UPCOMING TASKS */}
       {activeTab === 'upcoming-tasks' && (
         <div className="space-y-4">
-          <h2 className="text-sm font-bold text-[#292D25]">Upcoming & Active Deadlines</h2>
+          <h2 className="text-sm font-bold text-[#1C3029]">Upcoming & Active Deadlines</h2>
           {renderTaskList(
             upcomingTasks,
             "You don't have any assigned tasks yet.",
@@ -235,7 +328,7 @@ export function MemberDashboard({
       {/* SUBMITTED TASKS */}
       {activeTab === 'submitted-tasks' && (
         <div className="space-y-4">
-          <h2 className="text-sm font-bold text-[#292D25]">Awaiting HOD Review</h2>
+          <h2 className="text-sm font-bold text-[#1C3029]">Awaiting HOD Review</h2>
           {renderTaskList(
             submittedTasks,
             'Submitted tasks will appear here.',
@@ -247,7 +340,7 @@ export function MemberDashboard({
       {/* APPROVED TASKS */}
       {activeTab === 'approved-tasks' && (
         <div className="space-y-4">
-          <h2 className="text-sm font-bold text-[#292D25]">Approved Deliverables</h2>
+          <h2 className="text-sm font-bold text-[#1C3029]">Approved Deliverables</h2>
           {renderTaskList(
             approvedTasks,
             'No approved tasks yet.',
@@ -293,17 +386,15 @@ export function MemberDashboard({
         <ProfileView user={user} onUpdated={onProfileUpdate} onNotify={onNotify} />
       )}
 
-      {activeTaskSelected && (
-        <TaskDetailDrawer
-          task={activeTaskSelected}
-          currentUser={user}
-          users={workspace.users}
-          allowFileUploads={workspace.settings.allowMemberFileUploads}
-          onClose={() => setSelectedTask(null)}
-          onRefresh={onRefresh}
-          onNotify={onNotify}
-        />
-      )}
+      <TaskDetailDrawer
+        task={activeTaskSelected}
+        currentUser={user}
+        users={workspace.users}
+        allowFileUploads={workspace.settings.allowMemberFileUploads}
+        onClose={() => setSelectedTask(null)}
+        onRefresh={onRefresh}
+        onNotify={onNotify}
+      />
     </ShellLayout>
   );
 }

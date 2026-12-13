@@ -3,7 +3,6 @@ import {
   ArrowRightCircle,
   Bell,
   Calendar,
-  Check,
   CheckCircle2,
   Download,
   FileText,
@@ -11,7 +10,20 @@ import {
   Plus,
   UserCheck,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  AnimatedCounter,
+  AnimatedProgressBar,
+  EmptyState,
+  SF_MOTION,
+  SegmentedTabs,
+  StaggerCard,
+  StaggerGrid,
+  StatusDistributionChart,
+  StatusText,
+} from './DesignSystem';
 import { apiRequest } from '../utils/apiClient';
+import { buildStatusBreakdown } from '../utils/dashboardAnalytics';
 import { downloadMediaTeamPdfReport, downloadTasksCsv } from '../utils/pdfExport';
 import { calculateTaskStats, validatePasswordStrength } from '../utils/serveflowLogic';
 import type {
@@ -23,23 +35,13 @@ import type {
   WeeklyReview,
 } from '../types';
 
-export function EmptyState({
-  title,
-  description,
-  action,
-}: {
-  title: string;
-  description: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-10 text-center space-y-2">
-      <p className="text-sm font-bold text-[#292D25]">{title}</p>
-      <p className="text-xs text-[#292D25]/65 max-w-md mx-auto">{description}</p>
-      {action && <div className="pt-3">{action}</div>}
-    </div>
-  );
-}
+export { EmptyState };
+
+const inputClass =
+  'w-full px-3.5 py-2.5 rounded-xl border border-[#78865A]/35 bg-[#FFFFFF] text-sm text-[#1C3029] placeholder:text-[#718177]/65 transition-colors focus:outline-none focus:border-[#073B30] focus:ring-2 focus:ring-[#073B30]/15';
+
+const compactInputClass =
+  'px-3 py-2 rounded-xl border border-[#78865A]/35 bg-[#FFFFFF] text-xs text-[#1C3029] transition-colors focus:outline-none focus:border-[#073B30] focus:ring-2 focus:ring-[#073B30]/15';
 
 /* ---------------- NOTIFICATIONS VIEW ---------------- */
 export function NotificationsView({
@@ -77,71 +79,76 @@ export function NotificationsView({
 
   return (
     <div className="space-y-5">
-      <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
         <div>
-          <h2 className="text-base font-bold text-[#292D25]">Notification Center</h2>
-          <p className="text-xs text-[#292D25]/65">
+          <h2 className="text-base font-bold text-[#1C3029]">Notification Center</h2>
+          <p className="text-xs text-[#718177] mt-0.5">
             Task assignments, submission alerts, review feedback, and meeting updates.
           </p>
         </div>
         {unreadCount > 0 && (
-          <button
+          <motion.button
             type="button"
             disabled={busy}
+            whileTap={{ scale: 0.98 }}
+            transition={SF_MOTION.buttonTap}
             onClick={handleMarkAllRead}
-            className="px-3.5 py-2 rounded-xl border border-[#657442] text-xs font-semibold text-[#354629] hover:bg-[#F7F5E9]"
+            className="px-4 py-2 rounded-xl border border-[#073B30]/35 text-xs font-semibold text-[#073B30] hover:bg-[#DDF2E8]/45 transition-colors cursor-pointer"
           >
             Mark All Read
-          </button>
+          </motion.button>
         )}
       </div>
 
       {notifications.length === 0 ? (
         <EmptyState
+          icon={Bell}
           title="You're all caught up."
           description="Notifications will appear here when tasks are assigned, submitted, reviewed, or meetings are scheduled."
         />
       ) : (
-        <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl divide-y divide-[#A8B28B]/20">
+        <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl divide-y divide-[#78865A]/15 overflow-hidden shadow-xs">
           {notifications.map((n) => (
             <div
               key={n.id}
-              className={`p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                !n.isRead ? 'bg-[#F7F5E9]/70' : ''
+              className={`p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                !n.isRead ? 'bg-[#DDF2E8]/35' : 'hover:bg-[#F5F3E9]/45'
               }`}
             >
               <div className="space-y-1">
-                <div className="flex items-center gap-2 text-xs text-[#292D25]/60">
-                  <Bell className="w-3.5 h-3.5 text-[#657442]" />
-                  <span className="font-semibold text-[#292D25]">{n.title}</span>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[#718177]">
+                  <Bell className="w-3.5 h-3.5 text-[#78865A]" />
+                  <span className="font-semibold text-[#1C3029]">{n.title}</span>
                   {!n.isRead && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="font-semibold text-[#354629]">Unread</span>
+                      <span className="font-semibold text-[#073B30]">Unread</span>
                     </>
                   )}
                   <span aria-hidden="true">·</span>
                   <span className="font-mono-tabular">{new Date(n.createdAt).toLocaleString()}</span>
                 </div>
-                <p className="text-sm text-[#292D25]/85">{n.message}</p>
+                <p className="text-sm text-[#1C3029]/90">{n.message}</p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => onNavigateTab(n.linkTab)}
-                  className="px-3 py-1.5 rounded-lg border border-[#A8B28B]/45 text-xs font-semibold text-[#292D25] hover:bg-white"
+                  className="px-3.5 py-1.5 rounded-xl border border-[#78865A]/30 bg-[#FFFFFF] text-xs font-semibold text-[#1C3029] hover:bg-[#F5F3E9] transition-colors cursor-pointer"
                 >
                   Open
                 </button>
                 {!n.isRead && (
-                  <button
+                  <motion.button
                     type="button"
                     disabled={busy}
+                    whileTap={{ scale: 0.97 }}
+                    transition={SF_MOTION.buttonTap}
                     onClick={() => handleMarkRead(n.id)}
-                    className="px-3 py-1.5 rounded-lg bg-[#354629] text-[#FFFDF5] text-xs font-semibold"
+                    className="px-3.5 py-1.5 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold transition-colors cursor-pointer"
                   >
                     Mark Read
-                  </button>
+                  </motion.button>
                 )}
               </div>
             </div>
@@ -175,47 +182,44 @@ export function ReportsView({
   });
 
   const stats = calculateTaskStats(filteredTasks);
+  const breakdown = buildStatusBreakdown(filteredTasks);
   const memberRows = users.filter((u) => u.role !== 'SUPER_ADMIN');
 
   return (
     <div className="space-y-6">
-      <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
         <div>
-          <h2 className="text-base font-bold text-[#292D25]">Departmental Reports & Analytics</h2>
-          <p className="text-xs text-[#292D25]/65">
+          <h2 className="text-base font-bold text-[#1C3029]">Departmental Reports & Analytics</h2>
+          <p className="text-xs text-[#718177] mt-0.5">
             {organizationName} · {departmentName}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex p-1 rounded-xl bg-[#F7F5E9] border border-[#A8B28B]/35">
-            {(['Weekly', 'Monthly', 'All Time'] as const).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setPeriod(p)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                  period === p ? 'bg-[#354629] text-[#FFFDF5]' : 'text-[#292D25]/75 hover:text-[#292D25]'
-                }`}
-              >
-                {p}
-              </button>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <SegmentedTabs
+            tabs={['Weekly', 'Monthly', 'All Time'] as const}
+            value={period}
+            onChange={setPeriod}
+            layoutId="sf-reports-period"
+          />
 
-          <button
+          <motion.button
             type="button"
             disabled={filteredTasks.length === 0}
+            whileTap={{ scale: 0.98 }}
+            transition={SF_MOTION.buttonTap}
             onClick={() => downloadTasksCsv(filteredTasks, users, period)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#657442] text-xs font-semibold text-[#354629] disabled:opacity-40 hover:bg-[#F7F5E9]"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#073B30]/35 bg-[#FFFFFF] text-xs font-semibold text-[#073B30] disabled:opacity-40 hover:bg-[#DDF2E8]/40 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export CSV</span>
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
             disabled={filteredTasks.length === 0}
+            whileTap={{ scale: 0.98 }}
+            transition={SF_MOTION.buttonTap}
             onClick={() =>
               downloadMediaTeamPdfReport({
                 organizationName,
@@ -225,49 +229,61 @@ export function ReportsView({
                 users,
               })
             }
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#354629] text-[#FFFDF5] text-xs font-semibold disabled:opacity-40 hover:bg-[#29361F]"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap"
           >
             <FileText className="w-3.5 h-3.5" />
             <span>Export PDF</span>
-          </button>
+          </motion.button>
         </div>
       </div>
 
       {filteredTasks.length === 0 ? (
         <EmptyState
+          icon={FileText}
           title="Reports will become available as your department records activity."
           description="Once Media Team tasks are created, submitted, and reviewed, weekly and monthly accountability reports will populate automatically."
         />
       ) : (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-5">
-              <p className="text-xs font-semibold text-[#292D25]/65">Total Tasks ({period})</p>
-              <p className="text-2xl font-bold font-mono-tabular text-[#292D25] mt-1">{stats.total}</p>
-            </div>
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-5">
-              <p className="text-xs font-semibold text-[#292D25]/65">Approved Deliverables</p>
-              <p className="text-2xl font-bold font-mono-tabular text-[#354629] mt-1">{stats.approved}</p>
-            </div>
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-5">
-              <p className="text-xs font-semibold text-[#292D25]/65">Overdue Tasks</p>
-              <p className="text-2xl font-bold font-mono-tabular text-red-700 mt-1">{stats.overdue}</p>
-            </div>
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-5">
-              <p className="text-xs font-semibold text-[#292D25]/65">Completion Rate</p>
-              <p className="text-2xl font-bold font-mono-tabular text-[#292D25] mt-1">
-                {stats.completionRate === null ? '—' : `${stats.completionRate}%`}
+          <StaggerGrid className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-5 shadow-xs">
+              <p className="text-xs font-semibold text-[#718177]">Total Tasks ({period})</p>
+              <p className="text-2xl font-bold text-[#1C3029] mt-1.5">
+                <AnimatedCounter value={stats.total} />
               </p>
-            </div>
+            </StaggerCard>
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-5 shadow-xs">
+              <p className="text-xs font-semibold text-[#718177]">Approved Deliverables</p>
+              <p className="text-2xl font-bold text-[#073B30] mt-1.5">
+                <AnimatedCounter value={stats.approved} />
+              </p>
+            </StaggerCard>
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-5 shadow-xs">
+              <p className="text-xs font-semibold text-[#718177]">Overdue Tasks</p>
+              <p className="text-2xl font-bold text-red-700 mt-1.5">
+                <AnimatedCounter value={stats.overdue} />
+              </p>
+            </StaggerCard>
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-5 shadow-xs">
+              <p className="text-xs font-semibold text-[#718177]">Completion Rate</p>
+              <p className="text-2xl font-bold font-mono-tabular text-[#1C3029] mt-1.5">
+                {stats.completionRate === null ? '—' : <AnimatedCounter value={stats.completionRate} suffix="%" />}
+              </p>
+            </StaggerCard>
+          </StaggerGrid>
+
+          <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 shadow-xs space-y-4">
+            <h3 className="text-sm font-bold text-[#1C3029]">Task Status Distribution ({period})</h3>
+            <StatusDistributionChart items={breakdown} />
           </div>
 
-          <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#A8B28B]/25">
-              <h3 className="text-sm font-bold text-[#292D25]">Member Activity Summary</h3>
+          <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl overflow-hidden shadow-xs">
+            <div className="px-5 py-4 border-b border-[#78865A]/15">
+              <h3 className="text-sm font-bold text-[#1C3029]">Member Activity Summary</h3>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#F7F5E9] text-[#292D25]/70 font-semibold">
+                <thead className="bg-[#F5F3E9]/80 text-[#718177] font-semibold">
                   <tr>
                     <th className="px-3.5 sm:px-5 py-3 whitespace-nowrap">Member</th>
                     <th className="px-3.5 sm:px-5 py-3 whitespace-nowrap">Unit</th>
@@ -278,22 +294,28 @@ export function ReportsView({
                     <th className="px-3.5 sm:px-5 py-3 text-right whitespace-nowrap">Completion</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#A8B28B]/20">
+                <tbody className="divide-y divide-[#78865A]/15">
                   {memberRows.map((m) => {
                     const mTasks = filteredTasks.filter((t) => t.assignedToId === m.id);
                     const mStats = calculateTaskStats(mTasks);
                     return (
-                      <tr key={m.id}>
-                        <td className="px-3.5 sm:px-5 py-3 font-semibold text-[#292D25] whitespace-nowrap">{m.fullName}</td>
-                        <td className="px-3.5 sm:px-5 py-3 text-[#292D25]/70 whitespace-nowrap">{m.teamUnit}</td>
-                        <td className="px-3.5 sm:px-5 py-3 text-right font-mono-tabular whitespace-nowrap">{mStats.total}</td>
-                        <td className="px-3.5 sm:px-5 py-3 text-right font-mono-tabular text-[#354629] font-semibold whitespace-nowrap">
+                      <tr key={m.id} className="hover:bg-[#F5F3E9]/45 transition-colors">
+                        <td className="px-3.5 sm:px-5 py-3 font-semibold text-[#1C3029] whitespace-nowrap">
+                          {m.fullName}
+                        </td>
+                        <td className="px-3.5 sm:px-5 py-3 text-[#718177] whitespace-nowrap">{m.teamUnit}</td>
+                        <td className="px-3.5 sm:px-5 py-3 text-right font-mono-tabular whitespace-nowrap">
+                          {mStats.total}
+                        </td>
+                        <td className="px-3.5 sm:px-5 py-3 text-right font-mono-tabular text-[#073B30] font-semibold whitespace-nowrap">
                           {mStats.approved}
                         </td>
                         <td className="px-3.5 sm:px-5 py-3 text-right font-mono-tabular whitespace-nowrap">
                           {mStats.pending + mStats.inProgress + mStats.submittedForReview}
                         </td>
-                        <td className="px-3.5 sm:px-5 py-3 text-right font-mono-tabular text-red-700 whitespace-nowrap">{mStats.overdue}</td>
+                        <td className="px-3.5 sm:px-5 py-3 text-right font-mono-tabular text-red-700 whitespace-nowrap">
+                          {mStats.overdue}
+                        </td>
                         <td className="px-3.5 sm:px-5 py-3 text-right font-mono-tabular font-semibold whitespace-nowrap">
                           {mStats.completionRate === null ? '—' : `${mStats.completionRate}%`}
                         </td>
@@ -361,44 +383,52 @@ export function WeeklyReviewsView({
 
   return (
     <div className="space-y-6">
-      <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6 space-y-5">
+      <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-5 shadow-xs">
         <div>
-          <h2 className="text-base font-bold text-[#292D25]">Friday Accountability Review</h2>
-          <p className="text-xs text-[#292D25]/65">
+          <h2 className="text-base font-bold text-[#1C3029]">Friday Accountability Review</h2>
+          <p className="text-xs text-[#718177] mt-0.5">
             Live departmental task metrics computed directly from current records.
           </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          <div className="p-3.5 rounded-xl bg-[#F7F5E9] border border-[#A8B28B]/25">
-            <p className="text-[11px] font-semibold text-[#292D25]/65">Assigned</p>
-            <p className="text-xl font-bold font-mono-tabular mt-0.5">{liveStats.total}</p>
-          </div>
-          <div className="p-3.5 rounded-xl bg-[#F7F5E9] border border-[#A8B28B]/25">
-            <p className="text-[11px] font-semibold text-[#292D25]/65">Approved</p>
-            <p className="text-xl font-bold font-mono-tabular text-[#354629] mt-0.5">{liveStats.approved}</p>
-          </div>
-          <div className="p-3.5 rounded-xl bg-[#F7F5E9] border border-[#A8B28B]/25">
-            <p className="text-[11px] font-semibold text-[#292D25]/65">Pending / Active</p>
-            <p className="text-xl font-bold font-mono-tabular mt-0.5">
-              {liveStats.pending + liveStats.inProgress + liveStats.submittedForReview}
+        <StaggerGrid className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <StaggerCard className="p-3.5 rounded-xl bg-[#F5F3E9]/65 border border-[#78865A]/20">
+            <p className="text-[11px] font-semibold text-[#718177]">Assigned</p>
+            <p className="text-xl font-bold mt-0.5 text-[#1C3029]">
+              <AnimatedCounter value={liveStats.total} />
             </p>
-          </div>
-          <div className="p-3.5 rounded-xl bg-[#F7F5E9] border border-[#A8B28B]/25">
-            <p className="text-[11px] font-semibold text-[#292D25]/65">Revision Required</p>
-            <p className="text-xl font-bold font-mono-tabular text-amber-700 mt-0.5">{liveStats.revisionRequired}</p>
-          </div>
-          <div className="p-3.5 rounded-xl bg-[#F7F5E9] border border-[#A8B28B]/25">
-            <p className="text-[11px] font-semibold text-[#292D25]/65">Overdue</p>
-            <p className="text-xl font-bold font-mono-tabular text-red-700 mt-0.5">{liveStats.overdue}</p>
-          </div>
-        </div>
+          </StaggerCard>
+          <StaggerCard className="p-3.5 rounded-xl bg-[#F5F3E9]/65 border border-[#78865A]/20">
+            <p className="text-[11px] font-semibold text-[#718177]">Approved</p>
+            <p className="text-xl font-bold text-[#073B30] mt-0.5">
+              <AnimatedCounter value={liveStats.approved} />
+            </p>
+          </StaggerCard>
+          <StaggerCard className="p-3.5 rounded-xl bg-[#F5F3E9]/65 border border-[#78865A]/20">
+            <p className="text-[11px] font-semibold text-[#718177]">Pending / Active</p>
+            <p className="text-xl font-bold text-[#1C3029] mt-0.5">
+              <AnimatedCounter value={liveStats.pending + liveStats.inProgress + liveStats.submittedForReview} />
+            </p>
+          </StaggerCard>
+          <StaggerCard className="p-3.5 rounded-xl bg-[#F5F3E9]/65 border border-[#78865A]/20">
+            <p className="text-[11px] font-semibold text-[#718177]">Revision Required</p>
+            <p className="text-xl font-bold text-amber-700 mt-0.5">
+              <AnimatedCounter value={liveStats.revisionRequired} />
+            </p>
+          </StaggerCard>
+          <StaggerCard className="p-3.5 rounded-xl bg-[#F5F3E9]/65 border border-[#78865A]/20">
+            <p className="text-[11px] font-semibold text-[#718177]">Overdue</p>
+            <p className="text-xl font-bold text-red-700 mt-0.5">
+              <AnimatedCounter value={liveStats.overdue} />
+            </p>
+          </StaggerCard>
+        </StaggerGrid>
 
         {reportedChallenges.length > 0 && (
           <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-1.5">
             <p className="text-xs font-bold text-amber-900">Member-Reported Challenges</p>
             {reportedChallenges.map((rc, idx) => (
-              <p key={idx} className="text-xs text-[#292D25]">
+              <p key={idx} className="text-xs text-[#1C3029]">
                 <span className="font-semibold">{rc.author}</span> ({rc.taskTitle}): {rc.content}
               </p>
             ))}
@@ -407,10 +437,10 @@ export function WeeklyReviewsView({
 
         {error && <p className="text-xs text-red-700">{error}</p>}
 
-        <form onSubmit={handleSaveReview} className="space-y-3 pt-2 border-t border-[#A8B28B]/25">
+        <form onSubmit={handleSaveReview} className="space-y-3 pt-3 border-t border-[#78865A]/15">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label htmlFor="rev-week" className="block text-xs font-semibold text-[#292D25] mb-1">
+              <label htmlFor="rev-week" className="block text-xs font-semibold text-[#1C3029] mb-1">
                 Week Ending Date
               </label>
               <input
@@ -419,11 +449,11 @@ export function WeeklyReviewsView({
                 required
                 value={weekEnding}
                 onChange={(e) => setWeekEnding(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+                className={inputClass}
               />
             </div>
             <div className="sm:col-span-2">
-              <label htmlFor="rev-focus" className="block text-xs font-semibold text-[#292D25] mb-1">
+              <label htmlFor="rev-focus" className="block text-xs font-semibold text-[#1C3029] mb-1">
                 Upcoming Sunday Focus
               </label>
               <input
@@ -432,12 +462,12 @@ export function WeeklyReviewsView({
                 value={sundayFocus}
                 onChange={(e) => setSundayFocus(e.target.value)}
                 placeholder="Key priorities for this Sunday's service..."
-                className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+                className={inputClass}
               />
             </div>
           </div>
           <div>
-            <label htmlFor="rev-challenges" className="block text-xs font-semibold text-[#292D25] mb-1">
+            <label htmlFor="rev-challenges" className="block text-xs font-semibold text-[#1C3029] mb-1">
               Challenges & Action Notes
             </label>
             <textarea
@@ -446,23 +476,25 @@ export function WeeklyReviewsView({
               value={challengesSummary}
               onChange={(e) => setChallengesSummary(e.target.value)}
               placeholder="Document equipment issues, support needs, or key observations..."
-              className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+              className={inputClass}
             />
           </div>
           <div className="flex justify-end">
-            <button
+            <motion.button
               type="submit"
               disabled={busy}
-              className="px-4 py-2 rounded-xl bg-[#354629] hover:bg-[#29361F] text-[#FFFDF5] text-xs font-semibold"
+              whileTap={{ scale: 0.98 }}
+              transition={SF_MOTION.buttonTap}
+              className="px-4 py-2 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold transition-colors cursor-pointer"
             >
               {busy ? 'Saving...' : 'Save Weekly Review Snapshot'}
-            </button>
+            </motion.button>
           </div>
         </form>
       </div>
 
       <div className="space-y-3">
-        <h3 className="text-sm font-bold text-[#292D25]">Recorded Weekly Reviews</h3>
+        <h3 className="text-sm font-bold text-[#1C3029]">Recorded Weekly Reviews</h3>
         {weeklyReviews.length === 0 ? (
           <EmptyState
             title="No weekly reviews recorded yet."
@@ -470,26 +502,31 @@ export function WeeklyReviewsView({
           />
         ) : (
           weeklyReviews.map((rev) => (
-            <div key={rev.id} className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-5 space-y-3">
+            <div
+              key={rev.id}
+              className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-5 space-y-3 shadow-xs"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-bold text-[#292D25]">Week Ending {rev.weekEnding}</span>
-                <span className="text-[#292D25]/60">Recorded by {rev.createdByName}</span>
+                <span className="font-bold text-[#1C3029]">Week Ending {rev.weekEnding}</span>
+                <span className="text-[#718177]">Recorded by {rev.createdByName}</span>
               </div>
-              <div className="flex flex-wrap gap-4 text-xs font-mono-tabular text-[#292D25]/80">
+              <div className="flex flex-wrap gap-4 text-xs font-mono-tabular text-[#718177]">
                 <span>Assigned: {rev.tasksAssigned}</span>
-                <span>Approved: {rev.tasksApproved}</span>
+                <span className="text-[#073B30] font-semibold">Approved: {rev.tasksApproved}</span>
                 <span>Pending: {rev.tasksPending}</span>
                 <span>Revisions: {rev.tasksRevision}</span>
-                <span>Overdue: {rev.tasksOverdue}</span>
+                <span className={rev.tasksOverdue > 0 ? 'text-red-700 font-semibold' : ''}>
+                  Overdue: {rev.tasksOverdue}
+                </span>
               </div>
               {rev.challengesSummary && (
-                <p className="text-xs text-[#292D25]">
-                  <strong className="text-[#354629]">Challenges:</strong> {rev.challengesSummary}
+                <p className="text-xs text-[#1C3029]">
+                  <strong className="text-[#073B30]">Challenges:</strong> {rev.challengesSummary}
                 </p>
               )}
               {rev.sundayFocus && (
-                <p className="text-xs text-[#292D25]">
-                  <strong className="text-[#354629]">Sunday Focus:</strong> {rev.sundayFocus}
+                <p className="text-xs text-[#1C3029]">
+                  <strong className="text-[#073B30]">Sunday Focus:</strong> {rev.sundayFocus}
                 </p>
               )}
             </div>
@@ -628,101 +665,133 @@ export function MeetingsView({
 
   return (
     <div className="space-y-6">
-      <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
         <div>
-          <h2 className="text-base font-bold text-[#292D25]">Weekly Accountability Meetings</h2>
-          <p className="text-xs text-[#292D25]/65">
+          <h2 className="text-base font-bold text-[#1C3029]">Weekly Accountability Meetings</h2>
+          <p className="text-xs text-[#718177] mt-0.5">
             Schedule Friday briefings, track attendance, record minutes, and convert action points into tasks.
           </p>
         </div>
         {canManage && (
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.98 }}
+            transition={SF_MOTION.buttonTap}
             onClick={() => setShowNew(!showNew)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#354629] hover:bg-[#29361F] text-[#FFFDF5] text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Schedule Meeting</span>
-          </button>
+          </motion.button>
         )}
       </div>
 
-      {showNew && canManage && (
-        <form onSubmit={handleSchedule} className="bg-[#FFFDF5] border border-[#A8B28B]/45 rounded-2xl p-6 space-y-4">
-          <h3 className="text-sm font-bold text-[#292D25]">New Media Team Meeting</h3>
-          {error && <p className="text-xs text-red-700">{error}</p>}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="sm:col-span-2">
-              <label htmlFor="m-title" className="block text-xs font-semibold mb-1">Meeting Title</label>
-              <input
-                id="m-title"
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Friday Media Sync & Sunday Readiness Briefing"
-                className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
-              />
+      <AnimatePresence>
+        {showNew && canManage && (
+          <motion.form
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={SF_MOTION.dropdown}
+            onSubmit={handleSchedule}
+            className="bg-[#FFFFFF] border border-[#78865A]/30 rounded-2xl p-6 space-y-4 shadow-xs"
+          >
+            <h3 className="text-sm font-bold text-[#1C3029]">New Media Team Meeting</h3>
+            {error && <p className="text-xs text-red-700">{error}</p>}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
+                <label htmlFor="m-title" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                  Meeting Title
+                </label>
+                <input
+                  id="m-title"
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Friday Media Sync & Sunday Readiness Briefing"
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="m-date" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                  Date
+                </label>
+                <input
+                  id="m-date"
+                  type="date"
+                  required
+                  value={meetingDate}
+                  onChange={(e) => setMeetingDate(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="m-time" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                  Time
+                </label>
+                <input
+                  id="m-time"
+                  type="time"
+                  required
+                  value={meetingTime}
+                  onChange={(e) => setMeetingTime(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="m-venue" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                  Venue / Link
+                </label>
+                <input
+                  id="m-venue"
+                  type="text"
+                  required
+                  value={venue}
+                  onChange={(e) => setVenue(e.target.value)}
+                  placeholder="Media Control Room or Google Meet"
+                  className={inputClass}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="m-agenda" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                  Agenda
+                </label>
+                <textarea
+                  id="m-agenda"
+                  rows={3}
+                  value={agenda}
+                  onChange={(e) => setAgenda(e.target.value)}
+                  placeholder="Topics to cover..."
+                  className={inputClass}
+                />
+              </div>
             </div>
-            <div>
-              <label htmlFor="m-date" className="block text-xs font-semibold mb-1">Date</label>
-              <input
-                id="m-date"
-                type="date"
-                required
-                value={meetingDate}
-                onChange={(e) => setMeetingDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
-              />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowNew(false)}
+                className="px-3.5 py-2 rounded-xl border border-[#78865A]/35 text-xs font-semibold text-[#1C3029] hover:bg-[#F5F3E9] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <motion.button
+                type="submit"
+                disabled={busy}
+                whileTap={{ scale: 0.98 }}
+                transition={SF_MOTION.buttonTap}
+                className="px-4 py-2 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold cursor-pointer"
+              >
+                {busy ? 'Scheduling...' : 'Save Meeting'}
+              </motion.button>
             </div>
-            <div>
-              <label htmlFor="m-time" className="block text-xs font-semibold mb-1">Time</label>
-              <input
-                id="m-time"
-                type="time"
-                required
-                value={meetingTime}
-                onChange={(e) => setMeetingTime(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label htmlFor="m-venue" className="block text-xs font-semibold mb-1">Venue / Link</label>
-              <input
-                id="m-venue"
-                type="text"
-                required
-                value={venue}
-                onChange={(e) => setVenue(e.target.value)}
-                placeholder="Media Control Room or Google Meet"
-                className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label htmlFor="m-agenda" className="block text-xs font-semibold mb-1">Agenda</label>
-              <textarea
-                id="m-agenda"
-                rows={3}
-                value={agenda}
-                onChange={(e) => setAgenda(e.target.value)}
-                placeholder="Topics to cover..."
-                className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setShowNew(false)} className="px-3.5 py-2 rounded-xl border border-[#A8B28B]/45 text-xs font-semibold">
-              Cancel
-            </button>
-            <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-[#354629] text-[#FFFDF5] text-xs font-semibold">
-              {busy ? 'Scheduling...' : 'Save Meeting'}
-            </button>
-          </div>
-        </form>
-      )}
+          </motion.form>
+        )}
+      </AnimatePresence>
 
       {meetings.length === 0 ? (
         <EmptyState
+          icon={Calendar}
           title="No meetings scheduled yet."
           description="Weekly Friday meetings and Sunday preparation briefings will appear here once scheduled."
         />
@@ -731,25 +800,30 @@ export function MeetingsView({
           {meetings.map((m) => {
             const isEditing = editingMeetingId === m.id;
             return (
-              <div key={m.id} className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6 space-y-4">
+              <div
+                key={m.id}
+                className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-4 shadow-xs"
+              >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 text-xs text-[#292D25]/65 mb-1">
-                      <Calendar className="w-3.5 h-3.5 text-[#657442]" />
-                      <span className="font-mono-tabular">{m.meetingDate} at {m.meetingTime}</span>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#718177] mb-1">
+                      <Calendar className="w-3.5 h-3.5 text-[#78865A]" />
+                      <span className="font-mono-tabular">
+                        {m.meetingDate} at {m.meetingTime}
+                      </span>
                       <span aria-hidden="true">·</span>
                       <span>{m.venue}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-semibold text-[#354629]">{m.status}</span>
+                      <StatusText status={m.status} />
                     </div>
-                    <h3 className="text-base font-bold text-[#292D25]">{m.title}</h3>
+                    <h3 className="text-base font-bold text-[#1C3029]">{m.title}</h3>
                   </div>
 
                   {canManage && !isEditing && (
                     <button
                       type="button"
                       onClick={() => openEditor(m)}
-                      className="px-3 py-1.5 rounded-xl border border-[#657442] text-xs font-semibold text-[#354629] hover:bg-[#F7F5E9]"
+                      className="px-3.5 py-1.5 rounded-xl border border-[#073B30]/35 text-xs font-semibold text-[#073B30] hover:bg-[#DDF2E8]/45 transition-colors cursor-pointer"
                     >
                       Record Minutes & Attendance
                     </button>
@@ -757,21 +831,23 @@ export function MeetingsView({
                 </div>
 
                 {m.agenda && (
-                  <div className="text-xs text-[#292D25]">
-                    <p className="font-semibold text-[#292D25]/70 mb-1">Agenda</p>
-                    <p className="whitespace-pre-line">{m.agenda}</p>
+                  <div className="text-xs text-[#1C3029]">
+                    <p className="font-semibold text-[#718177] mb-1">Agenda</p>
+                    <p className="whitespace-pre-line leading-relaxed">{m.agenda}</p>
                   </div>
                 )}
 
                 {isEditing && canManage ? (
-                  <div className="p-4 rounded-xl bg-[#F7F5E9] border border-[#A8B28B]/35 space-y-3">
+                  <div className="p-4 rounded-xl bg-[#F5F3E9]/70 border border-[#78865A]/25 space-y-3">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-semibold mb-1">Meeting Status</label>
+                        <label className="block text-xs font-semibold text-[#1C3029] mb-1">
+                          Meeting Status
+                        </label>
                         <select
                           value={statusDraft}
                           onChange={(e) => setStatusDraft(e.target.value as any)}
-                          className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-xs"
+                          className={`w-full ${compactInputClass}`}
                         >
                           <option value="Scheduled">Scheduled</option>
                           <option value="Completed">Completed</option>
@@ -779,10 +855,13 @@ export function MeetingsView({
                         </select>
                       </div>
                       <div>
-                        <p className="text-xs font-semibold mb-1">Attendance</p>
+                        <p className="text-xs font-semibold text-[#1C3029] mb-1">Attendance</p>
                         <div className="flex flex-wrap gap-2">
                           {m.attendees.map((att) => (
-                            <label key={att.id} className="inline-flex items-center gap-1.5 text-xs bg-white px-2.5 py-1 rounded-lg border border-[#A8B28B]/35 cursor-pointer">
+                            <label
+                              key={att.id}
+                              className="inline-flex items-center gap-1.5 text-xs bg-[#FFFFFF] px-2.5 py-1.5 rounded-lg border border-[#78865A]/25 cursor-pointer"
+                            >
                               <input
                                 type="checkbox"
                                 checked={attendedIds.includes(att.memberId)}
@@ -790,6 +869,7 @@ export function MeetingsView({
                                   if (e.target.checked) setAttendedIds([...attendedIds, att.memberId]);
                                   else setAttendedIds(attendedIds.filter((id) => id !== att.memberId));
                                 }}
+                                className="accent-[#073B30]"
                               />
                               <span>{att.memberName}</span>
                             </label>
@@ -798,61 +878,77 @@ export function MeetingsView({
                       </div>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold mb-1">Discussion Notes</label>
+                      <label className="block text-xs font-semibold text-[#1C3029] mb-1">
+                        Discussion Notes
+                      </label>
                       <textarea
                         rows={2}
                         value={notesDraft}
                         onChange={(e) => setNotesDraft(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-xs"
+                        className={`w-full ${compactInputClass}`}
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold mb-1">Key Decisions</label>
+                      <label className="block text-xs font-semibold text-[#1C3029] mb-1">
+                        Key Decisions
+                      </label>
                       <textarea
                         rows={2}
                         value={decisionsDraft}
                         onChange={(e) => setDecisionsDraft(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-xs"
+                        className={`w-full ${compactInputClass}`}
                       />
                     </div>
                     <div className="flex justify-end gap-2">
-                      <button type="button" onClick={() => setEditingMeetingId(null)} className="px-3 py-1.5 rounded-lg border border-[#A8B28B]/45 text-xs font-semibold bg-white">
+                      <button
+                        type="button"
+                        onClick={() => setEditingMeetingId(null)}
+                        className="px-3.5 py-1.5 rounded-xl border border-[#78865A]/30 text-xs font-semibold bg-[#FFFFFF] cursor-pointer"
+                      >
                         Cancel
                       </button>
-                      <button type="button" disabled={busy} onClick={() => handleSaveNotes(m.id)} className="px-3.5 py-1.5 rounded-lg bg-[#354629] text-[#FFFDF5] text-xs font-semibold">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleSaveNotes(m.id)}
+                        className="px-3.5 py-1.5 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold cursor-pointer"
+                      >
                         Save Minutes
                       </button>
                     </div>
                   </div>
                 ) : (
                   (m.notes || m.decisions) && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-[#F7F5E9] text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-[#F5F3E9]/65 text-xs">
                       <div>
-                        <p className="font-semibold text-[#292D25]/70 mb-1">Discussion Notes</p>
-                        <p className="whitespace-pre-line text-[#292D25]">{m.notes || '—'}</p>
+                        <p className="font-semibold text-[#718177] mb-1">Discussion Notes</p>
+                        <p className="whitespace-pre-line text-[#1C3029]">{m.notes || '—'}</p>
                       </div>
                       <div>
-                        <p className="font-semibold text-[#292D25]/70 mb-1">Decisions</p>
-                        <p className="whitespace-pre-line text-[#292D25]">{m.decisions || '—'}</p>
+                        <p className="font-semibold text-[#718177] mb-1">Decisions</p>
+                        <p className="whitespace-pre-line text-[#1C3029]">{m.decisions || '—'}</p>
                       </div>
                     </div>
                   )
                 )}
 
                 {/* Action Points */}
-                <div className="pt-3 border-t border-[#A8B28B]/20 space-y-2.5">
-                  <p className="text-xs font-bold text-[#292D25]">Action Points ({m.actionPoints.length})</p>
+                <div className="pt-3 border-t border-[#78865A]/15 space-y-2.5">
+                  <p className="text-xs font-bold text-[#1C3029]">Action Points ({m.actionPoints.length})</p>
                   {m.actionPoints.map((ap) => (
-                    <div key={ap.id} className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-white border border-[#A8B28B]/30 text-xs">
+                    <div
+                      key={ap.id}
+                      className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#F5F3E9]/45 border border-[#78865A]/20 text-xs"
+                    >
                       <div>
-                        <p className="font-semibold text-[#292D25]">{ap.description}</p>
-                        <p className="text-[#292D25]/65">
+                        <p className="font-semibold text-[#1C3029]">{ap.description}</p>
+                        <p className="text-[#718177]">
                           Owner: {ap.assignedToName || 'Unassigned'}
                           {ap.dueDate ? ` · Due ${ap.dueDate}` : ''}
                         </p>
                       </div>
                       {ap.convertedTaskId ? (
-                        <span className="inline-flex items-center gap-1 text-[#354629] font-semibold">
+                        <span className="inline-flex items-center gap-1 text-[#073B30] font-semibold">
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Converted to Task</span>
                         </span>
@@ -863,7 +959,7 @@ export function MeetingsView({
                             disabled={busy || !ap.assignedTo}
                             onClick={() => handleConvertActionPoint(ap.id)}
                             title={ap.assignedTo ? 'Convert into trackable task' : 'Assign an owner to convert'}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#657442] text-[#FFFDF5] text-xs font-semibold disabled:opacity-40"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#174D3C] hover:bg-[#073B30] text-[#FFFFFF] text-xs font-semibold disabled:opacity-40 cursor-pointer"
                           >
                             <ArrowRightCircle className="w-3.5 h-3.5" />
                             <span>Convert to Task</span>
@@ -880,17 +976,19 @@ export function MeetingsView({
                         value={apDesc}
                         onChange={(e) => setApDesc(e.target.value)}
                         placeholder="Add action point..."
-                        className="flex-1 px-3 py-1.5 rounded-xl border border-[#A8B28B]/50 bg-white text-xs"
+                        className={`flex-1 ${compactInputClass}`}
                       />
                       <select
                         aria-label="Action point owner"
                         value={apAssignee}
                         onChange={(e) => setApAssignee(e.target.value)}
-                        className="px-3 py-1.5 rounded-xl border border-[#A8B28B]/50 bg-white text-xs"
+                        className={compactInputClass}
                       >
                         <option value="">Assign owner</option>
                         {activeMembers.map((u) => (
-                          <option key={u.id} value={u.id}>{u.fullName}</option>
+                          <option key={u.id} value={u.id}>
+                            {u.fullName}
+                          </option>
                         ))}
                       </select>
                       <input
@@ -898,13 +996,13 @@ export function MeetingsView({
                         type="date"
                         value={apDueDate}
                         onChange={(e) => setApDueDate(e.target.value)}
-                        className="px-3 py-1.5 rounded-xl border border-[#A8B28B]/50 bg-white text-xs"
+                        className={compactInputClass}
                       />
                       <button
                         type="button"
                         disabled={busy || !apDesc.trim()}
                         onClick={() => handleAddActionPoint(m.id)}
-                        className="px-3 py-1.5 rounded-xl border border-[#657442] text-xs font-semibold text-[#354629] disabled:opacity-40"
+                        className="px-3.5 py-2 rounded-xl border border-[#073B30]/35 text-xs font-semibold text-[#073B30] disabled:opacity-40 hover:bg-[#DDF2E8]/40 cursor-pointer"
                       >
                         Add
                       </button>
@@ -1008,74 +1106,101 @@ export function SundayPrepView({
 
   return (
     <div className="space-y-6">
-      <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
         <div>
-          <h2 className="text-base font-bold text-[#292D25]">Sunday Service Preparation</h2>
-          <p className="text-xs text-[#292D25]/65">
+          <h2 className="text-base font-bold text-[#1C3029]">Sunday Service Preparation</h2>
+          <p className="text-xs text-[#718177] mt-0.5">
             Assign graphics, slides, camera, livestream, and audio-visual checks for upcoming services.
           </p>
         </div>
         {canManage && (
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.98 }}
+            transition={SF_MOTION.buttonTap}
             onClick={() => setShowNewProg(!showNewProg)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#354629] hover:bg-[#29361F] text-[#FFFDF5] text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>New Sunday Service</span>
-          </button>
+          </motion.button>
         )}
       </div>
 
-      {showNewProg && canManage && (
-        <form onSubmit={handleCreateProg} className="bg-[#FFFDF5] border border-[#A8B28B]/45 rounded-2xl p-6 space-y-4">
-          <h3 className="text-sm font-bold text-[#292D25]">Configure Upcoming Sunday Service</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="sp-date" className="block text-xs font-semibold mb-1">Sunday Date</label>
-              <input
-                id="sp-date"
-                type="date"
-                required
-                value={serviceDate}
-                onChange={(e) => setServiceDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
-              />
+      <AnimatePresence>
+        {showNewProg && canManage && (
+          <motion.form
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={SF_MOTION.dropdown}
+            onSubmit={handleCreateProg}
+            className="bg-[#FFFFFF] border border-[#78865A]/30 rounded-2xl p-6 space-y-4 shadow-xs"
+          >
+            <h3 className="text-sm font-bold text-[#1C3029]">Configure Upcoming Sunday Service</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="sp-date" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                  Sunday Date
+                </label>
+                <input
+                  id="sp-date"
+                  type="date"
+                  required
+                  value={serviceDate}
+                  onChange={(e) => setServiceDate(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="sp-title" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                  Service Title
+                </label>
+                <input
+                  id="sp-title"
+                  type="text"
+                  required
+                  value={serviceTitle}
+                  onChange={(e) => setServiceTitle(e.target.value)}
+                  placeholder="e.g. Sunday Worship & Word Service"
+                  className={inputClass}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="sp-notes" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                  Service Notes (Optional)
+                </label>
+                <input
+                  id="sp-notes"
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Special theme, guest minister, or production notes..."
+                  className={inputClass}
+                />
+              </div>
             </div>
-            <div>
-              <label htmlFor="sp-title" className="block text-xs font-semibold mb-1">Service Title</label>
-              <input
-                id="sp-title"
-                type="text"
-                required
-                value={serviceTitle}
-                onChange={(e) => setServiceTitle(e.target.value)}
-                placeholder="e.g. Sunday Worship & Word Service"
-                className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
-              />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowNewProg(false)}
+                className="px-3.5 py-2 rounded-xl border border-[#78865A]/35 text-xs font-semibold text-[#1C3029] hover:bg-[#F5F3E9] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <motion.button
+                type="submit"
+                disabled={busy}
+                whileTap={{ scale: 0.98 }}
+                transition={SF_MOTION.buttonTap}
+                className="px-4 py-2 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold cursor-pointer"
+              >
+                {busy ? 'Creating...' : 'Create Service Plan'}
+              </motion.button>
             </div>
-            <div className="sm:col-span-2">
-              <label htmlFor="sp-notes" className="block text-xs font-semibold mb-1">Service Notes (Optional)</label>
-              <input
-                id="sp-notes"
-                type="text"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Special theme, guest minister, or production notes..."
-                className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setShowNewProg(false)} className="px-3.5 py-2 rounded-xl border border-[#A8B28B]/45 text-xs font-semibold">
-              Cancel
-            </button>
-            <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-[#354629] text-[#FFFDF5] text-xs font-semibold">
-              {busy ? 'Creating...' : 'Create Service Plan'}
-            </button>
-          </div>
-        </form>
-      )}
+          </motion.form>
+        )}
+      </AnimatePresence>
 
       {programmes.length === 0 ? (
         <EmptyState
@@ -1086,35 +1211,50 @@ export function SundayPrepView({
         <div className="space-y-5">
           {programmes.map((prog) => {
             const outstanding = prog.responsibilities.filter((r) => r.status !== 'Completed').length;
+            const readinessVal = prog.readinessPercentage ?? 0;
             return (
-              <div key={prog.id} className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6 space-y-4">
+              <div
+                key={prog.id}
+                className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-4 shadow-xs"
+              >
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <p className="text-xs font-mono-tabular text-[#657442] font-semibold">
+                    <p className="text-xs font-mono-tabular text-[#78865A] font-semibold">
                       {prog.serviceDate} · {outstanding} outstanding
                     </p>
-                    <h3 className="text-base font-bold text-[#292D25] mt-0.5">{prog.serviceTitle}</h3>
-                    {prog.notes && <p className="text-xs text-[#292D25]/70 mt-1">{prog.notes}</p>}
+                    <h3 className="text-base font-bold text-[#1C3029] mt-0.5">{prog.serviceTitle}</h3>
+                    {prog.notes && <p className="text-xs text-[#718177] mt-1">{prog.notes}</p>}
                   </div>
-                  <div className="text-right">
-                    <p className="text-[11px] font-semibold text-[#292D25]/60">Readiness</p>
-                    <p className="text-xl font-bold font-mono-tabular text-[#354629]">
+                  <div className="text-right min-w-[120px]">
+                    <p className="text-[11px] font-semibold text-[#718177]">Readiness</p>
+                    <p className="text-xl font-bold font-mono-tabular text-[#073B30] mb-1.5">
                       {prog.readinessPercentage === null ? '—' : `${prog.readinessPercentage}%`}
                     </p>
+                    {prog.readinessPercentage !== null && (
+                      <AnimatedProgressBar
+                        value={readinessVal}
+                        fillColor="#073B30"
+                        trackColor="#DDF2E8"
+                        heightClass="h-1.5"
+                      />
+                    )}
                   </div>
                 </div>
 
                 {prog.responsibilities.length === 0 ? (
-                  <p className="text-xs text-[#292D25]/60 py-2">No responsibilities added to this service yet.</p>
+                  <p className="text-xs text-[#718177] py-2">No responsibilities added to this service yet.</p>
                 ) : (
-                  <div className="divide-y divide-[#A8B28B]/20 border-t border-[#A8B28B]/20">
+                  <div className="divide-y divide-[#78865A]/15 border-t border-[#78865A]/15">
                     {prog.responsibilities.map((r) => {
                       const canUpdate = canManage || r.assignedMemberId === currentUser.id;
                       return (
-                        <div key={r.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                        <div
+                          key={r.id}
+                          className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                        >
                           <div>
-                            <p className="font-semibold text-[#292D25]">{r.title}</p>
-                            <p className="text-[#292D25]/65">
+                            <p className="font-semibold text-[#1C3029]">{r.title}</p>
+                            <p className="text-[#718177]">
                               {r.category} · Assigned to {r.assignedMemberName || 'Unassigned'}
                             </p>
                           </div>
@@ -1125,14 +1265,14 @@ export function SundayPrepView({
                                 value={r.status}
                                 disabled={busy}
                                 onChange={(e) => handleUpdateRespStatus(r.id, e.target.value as any)}
-                                className="px-2.5 py-1.5 rounded-lg border border-[#A8B28B]/55 bg-white text-xs font-semibold text-[#292D25]"
+                                className={compactInputClass}
                               >
                                 <option value="Pending">Pending</option>
                                 <option value="In Progress">In Progress</option>
                                 <option value="Completed">Completed</option>
                               </select>
                             ) : (
-                              <span className="font-semibold text-[#354629]">{r.status}</span>
+                              <StatusText status={r.status} />
                             )}
                           </div>
                         </div>
@@ -1141,21 +1281,24 @@ export function SundayPrepView({
                   </div>
                 )}
 
-                {canManage && (
-                  activeProgId === prog.id ? (
-                    <form onSubmit={(e) => handleAddResponsibility(e, prog.id)} className="pt-3 border-t border-[#A8B28B]/25 grid grid-cols-1 sm:grid-cols-4 gap-2">
+                {canManage &&
+                  (activeProgId === prog.id ? (
+                    <form
+                      onSubmit={(e) => handleAddResponsibility(e, prog.id)}
+                      className="pt-3 border-t border-[#78865A]/20 grid grid-cols-1 sm:grid-cols-4 gap-2"
+                    >
                       <input
                         type="text"
                         required
                         value={respTitle}
                         onChange={(e) => setRespTitle(e.target.value)}
                         placeholder="Responsibility title..."
-                        className="px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-xs"
+                        className={compactInputClass}
                       />
                       <select
                         value={respCategory}
                         onChange={(e) => setRespCategory(e.target.value)}
-                        className="px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-xs"
+                        className={compactInputClass}
                       >
                         <option value="Graphics Preparation">Graphics Preparation</option>
                         <option value="Announcement Slides">Announcement Slides</option>
@@ -1169,18 +1312,28 @@ export function SundayPrepView({
                       <select
                         value={respMemberId}
                         onChange={(e) => setRespMemberId(e.target.value)}
-                        className="px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-xs"
+                        className={compactInputClass}
                       >
                         <option value="">Assign member</option>
                         {activeMembers.map((m) => (
-                          <option key={m.id} value={m.id}>{m.fullName}</option>
+                          <option key={m.id} value={m.id}>
+                            {m.fullName}
+                          </option>
                         ))}
                       </select>
                       <div className="flex gap-2">
-                        <button type="submit" disabled={busy} className="flex-1 px-3 py-2 rounded-xl bg-[#354629] text-[#FFFDF5] text-xs font-semibold">
+                        <button
+                          type="submit"
+                          disabled={busy}
+                          className="flex-1 px-3 py-2 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold cursor-pointer"
+                        >
                           Add
                         </button>
-                        <button type="button" onClick={() => setActiveProgId(null)} className="px-2.5 py-2 rounded-xl border border-[#A8B28B]/45 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setActiveProgId(null)}
+                          className="px-2.5 py-2 rounded-xl border border-[#78865A]/35 text-xs text-[#1C3029] cursor-pointer"
+                        >
                           Cancel
                         </button>
                       </div>
@@ -1189,13 +1342,12 @@ export function SundayPrepView({
                     <button
                       type="button"
                       onClick={() => setActiveProgId(prog.id)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#354629] hover:underline"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#073B30] hover:underline cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Add Responsibility</span>
                     </button>
-                  )
-                )}
+                  ))}
               </div>
             );
           })}
@@ -1275,109 +1427,131 @@ export function ProfileView({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <form onSubmit={handleSaveProfile} className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6 space-y-4">
+      <form
+        onSubmit={handleSaveProfile}
+        className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-4 shadow-xs"
+      >
         <div className="flex items-center gap-2">
-          <UserCheck className="w-4 h-4 text-[#657442]" />
-          <h2 className="text-base font-bold text-[#292D25]">Profile Information</h2>
+          <UserCheck className="w-4 h-4 text-[#78865A]" />
+          <h2 className="text-base font-bold text-[#1C3029]">Profile Information</h2>
         </div>
         {profileErr && <p className="text-xs text-red-700">{profileErr}</p>}
         <div>
-          <label htmlFor="prof-name" className="block text-xs font-semibold mb-1">Full Name</label>
+          <label htmlFor="prof-name" className="block text-xs font-semibold text-[#1C3029] mb-1">
+            Full Name
+          </label>
           <input
             id="prof-name"
             type="text"
             required
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+            className={inputClass}
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold mb-1">Email Address</label>
+          <label className="block text-xs font-semibold text-[#1C3029] mb-1">Email Address</label>
           <input
             type="email"
             disabled
             value={user.email}
-            className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/35 bg-[#F7F5E9] text-sm text-[#292D25]/70"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-[#78865A]/25 bg-[#F5F3E9] text-sm text-[#718177]"
           />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label htmlFor="prof-phone" className="block text-xs font-semibold mb-1">Phone</label>
+            <label htmlFor="prof-phone" className="block text-xs font-semibold text-[#1C3029] mb-1">
+              Phone
+            </label>
             <input
               id="prof-phone"
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+              className={inputClass}
             />
           </div>
           <div>
-            <label htmlFor="prof-unit" className="block text-xs font-semibold mb-1">Media Unit</label>
+            <label htmlFor="prof-unit" className="block text-xs font-semibold text-[#1C3029] mb-1">
+              Media Unit
+            </label>
             <input
               id="prof-unit"
               type="text"
               value={teamUnit}
               onChange={(e) => setTeamUnit(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+              className={inputClass}
             />
           </div>
         </div>
-        <button
+        <motion.button
           type="submit"
           disabled={busy}
-          className="px-4 py-2 rounded-xl bg-[#354629] text-[#FFFDF5] text-xs font-semibold"
+          whileTap={{ scale: 0.98 }}
+          transition={SF_MOTION.buttonTap}
+          className="px-4 py-2.5 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold transition-colors cursor-pointer"
         >
           Save Profile
-        </button>
+        </motion.button>
       </form>
 
-      <form onSubmit={handleChangePassword} className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6 space-y-4">
+      <form
+        onSubmit={handleChangePassword}
+        className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-4 shadow-xs"
+      >
         <div className="flex items-center gap-2">
-          <Lock className="w-4 h-4 text-[#657442]" />
-          <h2 className="text-base font-bold text-[#292D25]">Change Password</h2>
+          <Lock className="w-4 h-4 text-[#78865A]" />
+          <h2 className="text-base font-bold text-[#1C3029]">Change Password</h2>
         </div>
         {pwErr && <p className="text-xs text-red-700">{pwErr}</p>}
         <div>
-          <label htmlFor="cur-pw" className="block text-xs font-semibold mb-1">Current Password</label>
+          <label htmlFor="cur-pw" className="block text-xs font-semibold text-[#1C3029] mb-1">
+            Current Password
+          </label>
           <input
             id="cur-pw"
             type="password"
             required
             value={currentPassword}
             onChange={(e) => setCurrentPassword(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+            className={inputClass}
           />
         </div>
         <div>
-          <label htmlFor="new-pw" className="block text-xs font-semibold mb-1">New Password</label>
+          <label htmlFor="new-pw" className="block text-xs font-semibold text-[#1C3029] mb-1">
+            New Password
+          </label>
           <input
             id="new-pw"
             type="password"
             required
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+            className={inputClass}
           />
         </div>
         <div>
-          <label htmlFor="conf-pw" className="block text-xs font-semibold mb-1">Confirm New Password</label>
+          <label htmlFor="conf-pw" className="block text-xs font-semibold text-[#1C3029] mb-1">
+            Confirm New Password
+          </label>
           <input
             id="conf-pw"
             type="password"
             required
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+            className={inputClass}
           />
         </div>
-        <button
+        <motion.button
           type="submit"
           disabled={busy}
-          className="px-4 py-2 rounded-xl bg-[#354629] text-[#FFFDF5] text-xs font-semibold"
+          whileTap={{ scale: 0.98 }}
+          transition={SF_MOTION.buttonTap}
+          className="px-4 py-2.5 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold transition-colors cursor-pointer"
         >
           Update Password
-        </button>
+        </motion.button>
       </form>
     </div>
   );

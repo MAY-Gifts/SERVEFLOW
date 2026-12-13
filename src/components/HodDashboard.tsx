@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   CheckSquare,
   ClipboardCheck,
+  Clock,
   Copy,
   FileBarChart2,
   LayoutDashboard,
@@ -14,9 +15,19 @@ import {
   User,
   Users,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  AnimatedCounter,
+  EmptyState,
+  SF_MOTION,
+  StaggerCard,
+  StaggerGrid,
+  StatusDistributionChart,
+  StatusText,
+  TeamWorkloadBars,
+} from './DesignSystem';
 import { ShellLayout, type NavItem } from './ShellLayout';
 import {
-  EmptyState,
   MeetingsView,
   NotificationsView,
   ProfileView,
@@ -24,10 +35,22 @@ import {
   SundayPrepView,
   WeeklyReviewsView,
 } from './SharedModules';
-import { StatusText, TaskDetailDrawer } from './TaskDetailDrawer';
+import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { apiRequest, readFileAsBase64 } from '../utils/apiClient';
+import {
+  buildMemberWorkloads,
+  buildRecentActivityFeed,
+  buildStatusBreakdown,
+  buildUpcomingSchedule,
+} from '../utils/dashboardAnalytics';
 import { calculateTaskStats, getEffectiveTaskStatus } from '../utils/serveflowLogic';
 import type { DepartmentTask, TaskPriority, UserProfile, WorkspacePayload } from '../types';
+
+const inputClass =
+  'w-full px-3.5 py-2.5 rounded-xl border border-[#78865A]/35 bg-[#FFFFFF] text-sm text-[#1C3029] placeholder:text-[#718177]/65 transition-colors focus:outline-none focus:border-[#073B30] focus:ring-2 focus:ring-[#073B30]/15';
+
+const filterSelectClass =
+  'px-3 py-2 rounded-xl border border-[#78865A]/35 bg-[#FFFFFF] text-xs text-[#1C3029] focus:outline-none focus:border-[#073B30]';
 
 export function HodDashboard({
   user,
@@ -80,15 +103,19 @@ export function HodDashboard({
   const teamMembers = workspace.users.filter((u) => u.role !== 'SUPER_ADMIN');
   const activeMembers = teamMembers.filter((u) => u.isActive);
   const stats = calculateTaskStats(workspace.tasks);
+  const statusBreakdown = buildStatusBreakdown(workspace.tasks);
+  const memberWorkloads = buildMemberWorkloads(workspace.users, workspace.tasks);
+  const upcomingSchedule = buildUpcomingSchedule(workspace.meetings, workspace.sundayProgrammes, 4);
+  const activityFeed = buildRecentActivityFeed(workspace.tasks, workspace.auditLogs, workspace.meetings, 4);
   const reviewQueue = workspace.tasks.filter((t) => t.status === 'Submitted for Review');
   const unreadNotifs = workspace.notifications.filter((n) => !n.isRead).length;
 
   const navItems: NavItem[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'tasks', label: 'Tasks', icon: CheckSquare },
-    { id: 'assign-tasks', label: 'Assign Tasks', icon: PlusSquare },
-    { id: 'team-members', label: 'Team Members', icon: Users },
-    { id: 'review-submissions', label: 'Review Submissions', icon: ClipboardCheck, badge: reviewQueue.length },
+    { id: 'assign-tasks', label: 'Assign Tasks', mobileLabel: 'Assign', icon: PlusSquare },
+    { id: 'team-members', label: 'Team Members', mobileLabel: 'Team', icon: Users },
+    { id: 'review-submissions', label: 'Review Submissions', mobileLabel: 'Reviews', icon: ClipboardCheck, badge: reviewQueue.length },
     { id: 'weekly-reviews', label: 'Weekly Reviews', icon: CheckCircle2 },
     { id: 'meetings', label: 'Meetings', icon: Calendar },
     { id: 'sunday-preparation', label: 'Sunday Preparation', icon: Sparkles },
@@ -203,106 +230,166 @@ export function HodDashboard({
         </div>
       )}
 
-      {inviteLink && (
-        <div className="mb-5 p-4 rounded-2xl bg-[#FFFDF5] border border-[#657442] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-[#354629]">Member Activation Link</p>
-            <p className="text-xs font-mono-tabular truncate mt-0.5">{inviteLink}</p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard?.writeText(inviteLink);
-                onNotify('Activation link copied.');
-              }}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#354629] text-[#FFFDF5] text-xs font-semibold"
-            >
-              <Copy className="w-3.5 h-3.5" />
-              <span>Copy</span>
-            </button>
-            <button type="button" onClick={() => setInviteLink(null)} className="px-2.5 py-1.5 rounded-lg border border-[#A8B28B]/45 text-xs">
-              Dismiss
-            </button>
-          </div>
-        </div>
-      )}
+      <AnimatePresence>
+        {inviteLink && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={SF_MOTION.dropdown}
+            className="mb-5 p-4 rounded-2xl bg-[#DDF2E8]/60 border border-[#073B30]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#073B30]">Member Activation Link</p>
+              <p className="text-xs font-mono-tabular text-[#1C3029] truncate mt-0.5">{inviteLink}</p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(inviteLink);
+                  onNotify('Activation link copied.');
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#073B30] text-[#FFFFFF] text-xs font-semibold cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setInviteLink(null)}
+                className="px-2.5 py-1.5 rounded-xl border border-[#78865A]/35 bg-[#FFFFFF] text-xs font-semibold cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* HOD DASHBOARD */}
       {activeTab === 'dashboard' && (
         <div className="space-y-6">
-          <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
             <div>
-              <p className="text-xs font-semibold text-[#657442]">Head of Department · {workspace.department.name}</p>
-              <h2 className="text-xl font-extrabold text-[#292D25] mt-0.5">Welcome back, {user.fullName}</h2>
-              <p className="text-xs text-[#292D25]/70 mt-1">
+              <p className="text-xs font-semibold text-[#78865A]">
+                Head of Department · {workspace.department.name}
+              </p>
+              <h2 className="text-xl font-extrabold text-[#1C3029] mt-0.5">
+                Welcome back, {user.fullName}
+              </h2>
+              <p className="text-xs text-[#718177] mt-1">
                 Coordinate team responsibilities, review submissions, and track Sunday readiness.
               </p>
             </div>
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.98 }}
+              transition={SF_MOTION.buttonTap}
               onClick={() => onSelectTab('assign-tasks')}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#354629] hover:bg-[#29361F] text-[#FFFDF5] text-xs font-semibold shrink-0"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold shrink-0 transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Assign Task</span>
-            </button>
+            </motion.button>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-4">
-              <p className="text-[11px] font-semibold text-[#292D25]/65">Total Assigned</p>
-              <p className="text-2xl font-bold font-mono-tabular mt-1">{stats.total}</p>
-            </div>
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-4">
-              <p className="text-[11px] font-semibold text-[#292D25]/65">In Progress</p>
-              <p className="text-2xl font-bold font-mono-tabular text-[#657442] mt-1">{stats.inProgress}</p>
-            </div>
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-4">
-              <p className="text-[11px] font-semibold text-[#292D25]/65">Submitted</p>
-              <p className="text-2xl font-bold font-mono-tabular text-[#354629] mt-1">{stats.submittedForReview}</p>
-            </div>
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-4">
-              <p className="text-[11px] font-semibold text-[#292D25]/65">Approved</p>
-              <p className="text-2xl font-bold font-mono-tabular text-[#354629] mt-1">{stats.approved}</p>
-            </div>
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-4">
-              <p className="text-[11px] font-semibold text-[#292D25]/65">Revision Needed</p>
-              <p className="text-2xl font-bold font-mono-tabular text-amber-700 mt-1">{stats.revisionRequired}</p>
-            </div>
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-4">
-              <p className="text-[11px] font-semibold text-[#292D25]/65">Overdue</p>
-              <p className="text-2xl font-bold font-mono-tabular text-red-700 mt-1">{stats.overdue}</p>
-            </div>
-          </div>
+          <StaggerGrid className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-4 shadow-xs">
+              <p className="text-[11px] font-semibold text-[#718177]">Total Assigned</p>
+              <p className="text-2xl font-bold text-[#1C3029] mt-1">
+                <AnimatedCounter value={stats.total} />
+              </p>
+            </StaggerCard>
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-4 shadow-xs">
+              <p className="text-[11px] font-semibold text-[#718177]">In Progress</p>
+              <p className="text-2xl font-bold text-[#78865A] mt-1">
+                <AnimatedCounter value={stats.inProgress} />
+              </p>
+            </StaggerCard>
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-4 shadow-xs">
+              <p className="text-[11px] font-semibold text-[#718177]">Submitted</p>
+              <p className="text-2xl font-bold text-[#174D3C] mt-1">
+                <AnimatedCounter value={stats.submittedForReview} />
+              </p>
+            </StaggerCard>
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-4 shadow-xs">
+              <p className="text-[11px] font-semibold text-[#718177]">Approved</p>
+              <p className="text-2xl font-bold text-[#073B30] mt-1">
+                <AnimatedCounter value={stats.approved} />
+              </p>
+            </StaggerCard>
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-4 shadow-xs">
+              <p className="text-[11px] font-semibold text-[#718177]">Revision Needed</p>
+              <p className="text-2xl font-bold text-amber-700 mt-1">
+                <AnimatedCounter value={stats.revisionRequired} />
+              </p>
+            </StaggerCard>
+            <StaggerCard className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-4 shadow-xs">
+              <p className="text-[11px] font-semibold text-[#718177]">Overdue</p>
+              <p className="text-2xl font-bold text-red-700 mt-1">
+                <AnimatedCounter value={stats.overdue} />
+              </p>
+            </StaggerCard>
+          </StaggerGrid>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Review Queue */}
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6 space-y-4">
+            {/* Task Status Distribution */}
+            <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-4 shadow-xs">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-[#292D25]">Review Queue</h3>
+                <h3 className="text-sm font-bold text-[#1C3029]">Department Task Distribution</h3>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('reports')}
+                  className="text-xs font-semibold text-[#073B30] hover:underline cursor-pointer"
+                >
+                  Open Reports
+                </button>
+              </div>
+              <StatusDistributionChart items={statusBreakdown} />
+            </div>
+
+            {/* Member Workload Overview */}
+            <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#1C3029]">Member Workload & Completion</h3>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('team-members')}
+                  className="text-xs font-semibold text-[#073B30] hover:underline cursor-pointer"
+                >
+                  All Members
+                </button>
+              </div>
+              <TeamWorkloadBars workloads={memberWorkloads} limit={5} />
+            </div>
+
+            {/* Review Queue */}
+            <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#1C3029]">Review Queue</h3>
                 <button
                   type="button"
                   onClick={() => onSelectTab('review-submissions')}
-                  className="text-xs font-semibold text-[#354629] hover:underline"
+                  className="text-xs font-semibold text-[#073B30] hover:underline cursor-pointer"
                 >
                   Open Queue ({reviewQueue.length})
                 </button>
               </div>
               {reviewQueue.length === 0 ? (
-                <p className="text-xs text-[#292D25]/65 py-4">Submitted tasks will appear here.</p>
+                <p className="text-xs text-[#718177] py-4">Submitted tasks will appear here.</p>
               ) : (
-                <div className="divide-y divide-[#A8B28B]/20">
+                <div className="divide-y divide-[#78865A]/15">
                   {reviewQueue.slice(0, 4).map((t) => (
                     <div key={t.id} className="py-3 flex items-center justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#292D25] truncate">{t.title}</p>
-                        <p className="text-[11px] text-[#292D25]/65">Submitted by {t.assignedToName}</p>
+                        <p className="text-xs font-semibold text-[#1C3029] truncate">{t.title}</p>
+                        <p className="text-[11px] text-[#718177]">Submitted by {t.assignedToName}</p>
                       </div>
                       <button
                         type="button"
                         onClick={() => setSelectedTask(t)}
-                        className="px-3 py-1.5 rounded-lg bg-[#354629] text-[#FFFDF5] text-xs font-semibold shrink-0"
+                        className="px-3.5 py-1.5 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold shrink-0 transition-colors cursor-pointer"
                       >
                         Review
                       </button>
@@ -312,37 +399,49 @@ export function HodDashboard({
               )}
             </div>
 
-            {/* Member Performance Overview */}
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6 space-y-4">
+            {/* Upcoming Schedules & Recent Team Activity */}
+            <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-4 shadow-xs">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-[#292D25]">Member Responsibility Overview</h3>
+                <h3 className="text-sm font-bold text-[#1C3029]">Upcoming Schedule & Activity</h3>
                 <button
                   type="button"
-                  onClick={() => onSelectTab('team-members')}
-                  className="text-xs font-semibold text-[#354629] hover:underline"
+                  onClick={() => onSelectTab('sunday-preparation')}
+                  className="text-xs font-semibold text-[#073B30] hover:underline cursor-pointer"
                 >
-                  All Members
+                  Sunday Prep
                 </button>
               </div>
-              {activeMembers.length === 0 ? (
-                <p className="text-xs text-[#292D25]/65 py-4">No Media Team members registered yet.</p>
+              {upcomingSchedule.length === 0 && activityFeed.length === 0 ? (
+                <p className="text-xs text-[#718177] py-4">
+                  Scheduled meetings, Sunday preparations, and task updates will appear here.
+                </p>
               ) : (
-                <div className="divide-y divide-[#A8B28B]/20">
-                  {activeMembers.slice(0, 5).map((m) => {
-                    const mStats = calculateTaskStats(workspace.tasks.filter((t) => t.assignedToId === m.id));
-                    return (
-                      <div key={m.id} className="py-2.5 flex items-center justify-between text-xs">
-                        <div>
-                          <p className="font-semibold text-[#292D25]">{m.fullName}</p>
-                          <p className="text-[#292D25]/60">{m.teamUnit}</p>
-                        </div>
-                        <div className="font-mono-tabular text-right">
-                          <span className="text-[#354629] font-semibold">{mStats.approved} approved</span>
-                          <span className="text-[#292D25]/50"> / {mStats.total} assigned</span>
-                        </div>
+                <div className="space-y-3">
+                  {upcomingSchedule.slice(0, 3).map((sch) => (
+                    <div
+                      key={sch.id}
+                      className="flex items-center justify-between gap-3 text-xs p-3 rounded-xl bg-[#F5F3E9]/60 border border-[#78865A]/15"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[#1C3029] truncate">{sch.title}</p>
+                        <p className="text-[11px] text-[#718177] truncate">
+                          <span className="font-mono-tabular">{sch.date}</span> · {sch.meta}
+                        </p>
                       </div>
-                    );
-                  })}
+                      <span className="text-[11px] font-semibold text-[#073B30] shrink-0">
+                        {sch.statusLabel}
+                      </span>
+                    </div>
+                  ))}
+                  {activityFeed.slice(0, 3).map((act) => (
+                    <div key={act.id} className="flex items-start gap-2.5 text-xs pt-1">
+                      <Clock className="w-3.5 h-3.5 text-[#78865A] mt-0.5 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-[#1C3029] truncate">{act.title}</p>
+                        <p className="text-[11px] text-[#718177] truncate">{act.subtitle}</p>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -353,24 +452,26 @@ export function HodDashboard({
       {/* TASKS LIST */}
       {activeTab === 'tasks' && (
         <div className="space-y-5">
-          <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
             <div className="flex flex-wrap gap-2">
               <select
                 aria-label="Filter by member"
                 value={filterMember}
                 onChange={(e) => setFilterMember(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-xs"
+                className={filterSelectClass}
               >
                 <option value="ALL">All Members</option>
                 {teamMembers.map((m) => (
-                  <option key={m.id} value={m.id}>{m.fullName}</option>
+                  <option key={m.id} value={m.id}>
+                    {m.fullName}
+                  </option>
                 ))}
               </select>
               <select
                 aria-label="Filter by status"
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-xs"
+                className={filterSelectClass}
               >
                 <option value="ALL">All Statuses</option>
                 <option value="Pending">Pending</option>
@@ -384,7 +485,7 @@ export function HodDashboard({
                 aria-label="Filter by priority"
                 value={filterPriority}
                 onChange={(e) => setFilterPriority(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-xs"
+                className={filterSelectClass}
               >
                 <option value="ALL">All Priorities</option>
                 <option value="Low">Low</option>
@@ -394,35 +495,40 @@ export function HodDashboard({
               </select>
             </div>
 
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.98 }}
+              transition={SF_MOTION.buttonTap}
               onClick={() => onSelectTab('assign-tasks')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#354629] text-[#FFFDF5] text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>New Task</span>
-            </button>
+            </motion.button>
           </div>
 
           {filteredTasks.length === 0 ? (
             <EmptyState
+              icon={CheckSquare}
               title="You don't have any assigned tasks yet."
               description="Create and assign a Media Team task to begin tracking deadlines and submissions."
               action={
-                <button
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.98 }}
+                  transition={SF_MOTION.buttonTap}
                   onClick={() => onSelectTab('assign-tasks')}
-                  className="px-4 py-2 rounded-xl bg-[#354629] text-[#FFFDF5] text-xs font-semibold"
+                  className="px-4 py-2 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold cursor-pointer"
                 >
                   Assign First Task
-                </button>
+                </motion.button>
               }
             />
           ) : (
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl overflow-hidden">
+            <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl overflow-hidden shadow-xs">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F7F5E9] text-[#292D25]/70 font-semibold">
+                  <thead className="bg-[#F5F3E9]/80 text-[#718177] font-semibold">
                     <tr>
                       <th className="px-5 py-3">Task</th>
                       <th className="px-5 py-3">Assigned Member</th>
@@ -432,21 +538,23 @@ export function HodDashboard({
                       <th className="px-5 py-3 text-right">Details</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#A8B28B]/20">
+                  <tbody className="divide-y divide-[#78865A]/15">
                     {filteredTasks.map((t) => (
-                      <tr key={t.id} className="hover:bg-[#F7F5E9]/60">
-                        <td className="px-5 py-3.5 font-semibold text-[#292D25]">{t.title}</td>
-                        <td className="px-5 py-3.5 text-[#292D25]/80">{t.assignedToName || 'Unassigned'}</td>
-                        <td className="px-5 py-3.5">{t.priority}</td>
+                      <tr key={t.id} className="hover:bg-[#F5F3E9]/50 transition-colors">
+                        <td className="px-5 py-3.5 font-semibold text-[#1C3029]">{t.title}</td>
+                        <td className="px-5 py-3.5 text-[#718177]">{t.assignedToName || 'Unassigned'}</td>
+                        <td className="px-5 py-3.5 text-[#1C3029]">{t.priority}</td>
                         <td className="px-5 py-3.5">
                           <StatusText status={getEffectiveTaskStatus(t)} />
                         </td>
-                        <td className="px-5 py-3.5 font-mono-tabular">{t.deadline.slice(0, 10)}</td>
+                        <td className="px-5 py-3.5 font-mono-tabular text-[#1C3029]">
+                          {t.deadline.slice(0, 10)}
+                        </td>
                         <td className="px-5 py-3.5 text-right">
                           <button
                             type="button"
                             onClick={() => setSelectedTask(t)}
-                            className="px-3 py-1.5 rounded-lg border border-[#657442] text-[#354629] font-semibold hover:bg-white"
+                            className="px-3.5 py-1.5 rounded-xl border border-[#073B30]/35 text-[#073B30] font-semibold hover:bg-[#DDF2E8]/45 transition-colors cursor-pointer"
                           >
                             Open
                           </button>
@@ -463,16 +571,21 @@ export function HodDashboard({
 
       {/* ASSIGN TASKS */}
       {activeTab === 'assign-tasks' && (
-        <form onSubmit={handleAssignTask} className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6 space-y-5 max-w-3xl">
+        <form
+          onSubmit={handleAssignTask}
+          className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 space-y-5 max-w-3xl shadow-xs"
+        >
           <div>
-            <h2 className="text-base font-bold text-[#292D25]">Create & Assign Media Team Task</h2>
-            <p className="text-xs text-[#292D25]/65">
+            <h2 className="text-base font-bold text-[#1C3029]">Create & Assign Media Team Task</h2>
+            <p className="text-xs text-[#718177] mt-0.5">
               Assign responsibilities to one or more Media Team members with clear instructions and deadlines.
             </p>
           </div>
 
           <div>
-            <label htmlFor="t-title" className="block text-xs font-semibold mb-1">Task Title</label>
+            <label htmlFor="t-title" className="block text-xs font-semibold text-[#1C3029] mb-1">
+              Task Title
+            </label>
             <input
               id="t-title"
               type="text"
@@ -480,71 +593,85 @@ export function HodDashboard({
               value={taskTitle}
               onChange={(e) => setTaskTitle(e.target.value)}
               placeholder="e.g. Design Sunday Service Announcement Slides"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+              className={inputClass}
             />
           </div>
 
           <div>
-            <label htmlFor="t-desc" className="block text-xs font-semibold mb-1">Description</label>
+            <label htmlFor="t-desc" className="block text-xs font-semibold text-[#1C3029] mb-1">
+              Description
+            </label>
             <textarea
               id="t-desc"
               rows={3}
               value={taskDesc}
               onChange={(e) => setTaskDesc(e.target.value)}
               placeholder="Describe deliverables and scope..."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+              className={inputClass}
             />
           </div>
 
           <div>
-            <label htmlFor="t-inst" className="block text-xs font-semibold mb-1">Instructions & Technical Notes</label>
+            <label htmlFor="t-inst" className="block text-xs font-semibold text-[#1C3029] mb-1">
+              Instructions & Technical Notes
+            </label>
             <textarea
               id="t-inst"
               rows={2}
               value={taskInstructions}
               onChange={(e) => setTaskInstructions(e.target.value)}
               placeholder="Resolution, aspect ratio, microphone checks, or branding notes..."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+              className={inputClass}
             />
           </div>
 
           <div>
-            <p className="text-xs font-semibold mb-2">Assign To Media Team Member(s)</p>
+            <p className="text-xs font-semibold text-[#1C3029] mb-2">Assign To Media Team Member(s)</p>
             {activeMembers.length === 0 ? (
               <p className="text-xs text-amber-800">
                 No active members found. Add a member in Team Members first.
               </p>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {activeMembers.map((m) => (
-                  <label
-                    key={m.id}
-                    className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white border border-[#A8B28B]/40 text-xs cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedMemberIds.includes(m.id)}
-                      onChange={(e) => {
-                        if (e.target.checked) setSelectedMemberIds([...selectedMemberIds, m.id]);
-                        else setSelectedMemberIds(selectedMemberIds.filter((id) => id !== m.id));
-                      }}
-                    />
-                    <span className="font-semibold text-[#292D25]">{m.fullName}</span>
-                    <span className="text-[#292D25]/60">({m.teamUnit})</span>
-                  </label>
-                ))}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {activeMembers.map((m) => {
+                  const checked = selectedMemberIds.includes(m.id);
+                  return (
+                    <label
+                      key={m.id}
+                      className={`flex items-center gap-2.5 p-3 rounded-xl border text-xs cursor-pointer transition-colors ${
+                        checked
+                          ? 'bg-[#DDF2E8]/45 border-[#073B30] text-[#073B30]'
+                          : 'bg-[#FFFFFF] border-[#78865A]/30 text-[#1C3029] hover:bg-[#F5F3E9]/50'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          if (e.target.checked) setSelectedMemberIds([...selectedMemberIds, m.id]);
+                          else setSelectedMemberIds(selectedMemberIds.filter((id) => id !== m.id));
+                        }}
+                        className="accent-[#073B30]"
+                      />
+                      <span className="font-semibold">{m.fullName}</span>
+                      <span className="text-[#718177]">({m.teamUnit})</span>
+                    </label>
+                  );
+                })}
               </div>
             )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label htmlFor="t-priority" className="block text-xs font-semibold mb-1">Priority</label>
+              <label htmlFor="t-priority" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                Priority
+              </label>
               <select
                 id="t-priority"
                 value={taskPriority}
                 onChange={(e) => setTaskPriority(e.target.value as TaskPriority)}
-                className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+                className={inputClass}
               >
                 <option value="Low">Low</option>
                 <option value="Normal">Normal</option>
@@ -553,45 +680,52 @@ export function HodDashboard({
               </select>
             </div>
             <div>
-              <label htmlFor="t-start" className="block text-xs font-semibold mb-1">Start Date</label>
+              <label htmlFor="t-start" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                Start Date
+              </label>
               <input
                 id="t-start"
                 type="date"
                 required
                 value={taskStart}
                 onChange={(e) => setTaskStart(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+                className={inputClass}
               />
             </div>
             <div>
-              <label htmlFor="t-deadline" className="block text-xs font-semibold mb-1">Deadline</label>
+              <label htmlFor="t-deadline" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                Deadline
+              </label>
               <input
                 id="t-deadline"
                 type="date"
                 required
                 value={taskDeadline}
                 onChange={(e) => setTaskDeadline(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm"
+                className={inputClass}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
             <div>
-              <label htmlFor="t-file" className="block text-xs font-semibold mb-1">Reference File (Optional, max 5MB)</label>
+              <label htmlFor="t-file" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                Reference File (Optional, max 5MB)
+              </label>
               <input
                 id="t-file"
                 type="file"
                 onChange={(e) => setRefFile(e.target.files?.[0] || null)}
-                className="w-full text-xs text-[#292D25]"
+                className="w-full text-xs text-[#1C3029] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-[#DDF2E8] file:text-[#073B30] file:font-semibold"
               />
             </div>
             <div className="flex items-center gap-3 pt-4">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1C3029] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={isRecurring}
                   onChange={(e) => setIsRecurring(e.target.checked)}
+                  className="accent-[#073B30]"
                 />
                 <span>Recurring Task</span>
               </label>
@@ -599,7 +733,7 @@ export function HodDashboard({
                 <select
                   value={recurrencePattern}
                   onChange={(e) => setRecurrencePattern(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg border border-[#A8B28B]/55 bg-white text-xs"
+                  className={filterSelectClass}
                 >
                   <option value="Weekly">Weekly</option>
                   <option value="Bi-Weekly">Bi-Weekly</option>
@@ -613,17 +747,19 @@ export function HodDashboard({
             <button
               type="button"
               onClick={() => onSelectTab('tasks')}
-              className="px-4 py-2 rounded-xl border border-[#A8B28B]/45 text-xs font-semibold"
+              className="px-4 py-2 rounded-xl border border-[#78865A]/35 text-xs font-semibold text-[#1C3029] hover:bg-[#F5F3E9] cursor-pointer"
             >
               Cancel
             </button>
-            <button
+            <motion.button
               type="submit"
               disabled={busy}
-              className="px-5 py-2.5 rounded-xl bg-[#354629] hover:bg-[#29361F] text-[#FFFDF5] text-xs font-semibold"
+              whileTap={{ scale: 0.98 }}
+              transition={SF_MOTION.buttonTap}
+              className="px-5 py-2.5 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold transition-colors cursor-pointer"
             >
               {busy ? 'Assigning...' : 'Create & Assign Task'}
-            </button>
+            </motion.button>
           </div>
         </form>
       )}
@@ -631,68 +767,125 @@ export function HodDashboard({
       {/* TEAM MEMBERS */}
       {activeTab === 'team-members' && (
         <div className="space-y-6">
-          <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
             <div>
-              <h2 className="text-base font-bold text-[#292D25]">Media Team Members</h2>
-              <p className="text-xs text-[#292D25]/65">
+              <h2 className="text-base font-bold text-[#1C3029]">Media Team Members</h2>
+              <p className="text-xs text-[#718177] mt-0.5">
                 View Media Team roster, sub-units, and current task workloads.
               </p>
             </div>
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.98 }}
+              transition={SF_MOTION.buttonTap}
               onClick={() => setShowAddMember(!showAddMember)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#354629] text-[#FFFDF5] text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Add Team Member</span>
-            </button>
+            </motion.button>
           </div>
 
-          {showAddMember && (
-            <form onSubmit={handleAddMember} className="bg-[#FFFDF5] border border-[#A8B28B]/45 rounded-2xl p-6 space-y-4">
-              <h3 className="text-sm font-bold text-[#292D25]">Invite New Media Team Member</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div>
-                  <label htmlFor="hod-member-name" className="block text-xs font-semibold mb-1">Full Name</label>
-                  <input id="hod-member-name" type="text" required value={memberName} onChange={(e) => setMemberName(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm" />
+          <AnimatePresence>
+            {showAddMember && (
+              <motion.form
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={SF_MOTION.dropdown}
+                onSubmit={handleAddMember}
+                className="bg-[#FFFFFF] border border-[#78865A]/30 rounded-2xl p-6 space-y-4 shadow-xs"
+              >
+                <h3 className="text-sm font-bold text-[#1C3029]">Invite New Media Team Member</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div>
+                    <label htmlFor="hod-member-name" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                      Full Name
+                    </label>
+                    <input
+                      id="hod-member-name"
+                      type="text"
+                      required
+                      value={memberName}
+                      onChange={(e) => setMemberName(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="hod-member-email" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                      Email
+                    </label>
+                    <input
+                      id="hod-member-email"
+                      type="email"
+                      required
+                      value={memberEmail}
+                      onChange={(e) => setMemberEmail(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="hod-member-phone" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                      Phone
+                    </label>
+                    <input
+                      id="hod-member-phone"
+                      type="tel"
+                      value={memberPhone}
+                      onChange={(e) => setMemberPhone(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="hod-member-unit" className="block text-xs font-semibold text-[#1C3029] mb-1">
+                      Unit
+                    </label>
+                    <select
+                      id="hod-member-unit"
+                      value={memberUnit}
+                      onChange={(e) => setMemberUnit(e.target.value)}
+                      className={inputClass}
+                    >
+                      <option value="Graphics & Visuals">Graphics & Visuals</option>
+                      <option value="Projection & Slides">Projection & Slides</option>
+                      <option value="Livestream & Broadcast">Livestream & Broadcast</option>
+                      <option value="Camera Operations">Camera Operations</option>
+                      <option value="Audio-Visual Technical">Audio-Visual Technical</option>
+                      <option value="Media Documentation">Media Documentation</option>
+                    </select>
+                  </div>
                 </div>
-                <div>
-                  <label htmlFor="hod-member-email" className="block text-xs font-semibold mb-1">Email</label>
-                  <input id="hod-member-email" type="email" required value={memberEmail} onChange={(e) => setMemberEmail(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm" />
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddMember(false)}
+                    className="px-3.5 py-2 rounded-xl border border-[#78865A]/35 text-xs font-semibold text-[#1C3029] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="px-4 py-2 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold cursor-pointer"
+                  >
+                    Invite Member
+                  </button>
                 </div>
-                <div>
-                  <label htmlFor="hod-member-phone" className="block text-xs font-semibold mb-1">Phone</label>
-                  <input id="hod-member-phone" type="tel" value={memberPhone} onChange={(e) => setMemberPhone(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm" />
-                </div>
-                <div>
-                  <label htmlFor="hod-member-unit" className="block text-xs font-semibold mb-1">Unit</label>
-                  <select id="hod-member-unit" value={memberUnit} onChange={(e) => setMemberUnit(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#A8B28B]/55 bg-white text-sm">
-                    <option value="Graphics & Visuals">Graphics & Visuals</option>
-                    <option value="Projection & Slides">Projection & Slides</option>
-                    <option value="Livestream & Broadcast">Livestream & Broadcast</option>
-                    <option value="Camera Operations">Camera Operations</option>
-                    <option value="Audio-Visual Technical">Audio-Visual Technical</option>
-                    <option value="Media Documentation">Media Documentation</option>
-                  </select>
-                </div>
-              </div>
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setShowAddMember(false)} className="px-3.5 py-2 rounded-xl border border-[#A8B28B]/45 text-xs font-semibold">Cancel</button>
-                <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-[#354629] text-[#FFFDF5] text-xs font-semibold">Invite Member</button>
-              </div>
-            </form>
-          )}
+              </motion.form>
+            )}
+          </AnimatePresence>
 
           {teamMembers.length === 0 ? (
             <EmptyState
+              icon={Users}
               title="No Media Team members added yet."
               description="Add Media Team members above to start assigning tasks and coordinating Sunday service preparation."
             />
           ) : (
-            <div className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl overflow-hidden">
+            <div className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl overflow-hidden shadow-xs">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F7F5E9] text-[#292D25]/70 font-semibold">
+                  <thead className="bg-[#F5F3E9]/80 text-[#718177] font-semibold">
                     <tr>
                       <th className="px-5 py-3">Member</th>
                       <th className="px-5 py-3">Unit</th>
@@ -703,21 +896,27 @@ export function HodDashboard({
                       <th className="px-5 py-3 text-right">Overdue</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#A8B28B]/20">
+                  <tbody className="divide-y divide-[#78865A]/15">
                     {teamMembers.map((m) => {
                       const mStats = calculateTaskStats(workspace.tasks.filter((t) => t.assignedToId === m.id));
                       return (
-                        <tr key={m.id}>
+                        <tr key={m.id} className="hover:bg-[#F5F3E9]/45 transition-colors">
                           <td className="px-5 py-3.5">
-                            <p className="font-semibold text-[#292D25]">{m.fullName}</p>
-                            <p className="text-[#292D25]/60">{m.email}</p>
+                            <p className="font-semibold text-[#1C3029]">{m.fullName}</p>
+                            <p className="text-[#718177]">{m.email}</p>
                           </td>
-                          <td className="px-5 py-3.5">{m.teamUnit}</td>
-                          <td className="px-5 py-3.5 font-semibold text-[#354629]">{m.role}</td>
+                          <td className="px-5 py-3.5 text-[#1C3029]">{m.teamUnit}</td>
+                          <td className="px-5 py-3.5 font-semibold text-[#073B30]">{m.role}</td>
                           <td className="px-5 py-3.5 text-right font-mono-tabular">{mStats.total}</td>
-                          <td className="px-5 py-3.5 text-right font-mono-tabular text-[#354629] font-semibold">{mStats.approved}</td>
-                          <td className="px-5 py-3.5 text-right font-mono-tabular">{mStats.pending + mStats.inProgress + mStats.submittedForReview}</td>
-                          <td className="px-5 py-3.5 text-right font-mono-tabular text-red-700">{mStats.overdue}</td>
+                          <td className="px-5 py-3.5 text-right font-mono-tabular text-[#073B30] font-semibold">
+                            {mStats.approved}
+                          </td>
+                          <td className="px-5 py-3.5 text-right font-mono-tabular">
+                            {mStats.pending + mStats.inProgress + mStats.submittedForReview}
+                          </td>
+                          <td className="px-5 py-3.5 text-right font-mono-tabular text-red-700">
+                            {mStats.overdue}
+                          </td>
                         </tr>
                       );
                     })}
@@ -734,6 +933,7 @@ export function HodDashboard({
         <div className="space-y-4">
           {reviewQueue.length === 0 ? (
             <EmptyState
+              icon={ClipboardCheck}
               title="Submitted tasks will appear here."
               description="When Media Team members submit completed work for review, they will queue here for your verification."
             />
@@ -741,10 +941,13 @@ export function HodDashboard({
             reviewQueue.map((t) => {
               const latest = t.submissions[0];
               return (
-                <div key={t.id} className="bg-[#FFFDF5] border border-[#A8B28B]/35 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div
+                  key={t.id}
+                  className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs hover:bg-[#F5F3E9]/35 transition-colors"
+                >
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2 text-xs text-[#292D25]/65">
-                      <span>{t.assignedToName}</span>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#718177]">
+                      <span className="font-semibold text-[#1C3029]">{t.assignedToName}</span>
                       <span aria-hidden="true">·</span>
                       <span>{t.priority} Priority</span>
                       <span aria-hidden="true">·</span>
@@ -752,18 +955,20 @@ export function HodDashboard({
                         Submitted {latest ? new Date(latest.submittedAt).toLocaleString() : ''}
                       </span>
                     </div>
-                    <h3 className="text-base font-bold text-[#292D25]">{t.title}</h3>
+                    <h3 className="text-base font-bold text-[#1C3029]">{t.title}</h3>
                     {latest?.summaryNote && (
-                      <p className="text-xs text-[#292D25]/80">{latest.summaryNote}</p>
+                      <p className="text-xs text-[#718177]">{latest.summaryNote}</p>
                     )}
                   </div>
-                  <button
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.98 }}
+                    transition={SF_MOTION.buttonTap}
                     onClick={() => setSelectedTask(t)}
-                    className="px-4 py-2 rounded-xl bg-[#354629] hover:bg-[#29361F] text-[#FFFDF5] text-xs font-semibold shrink-0"
+                    className="px-4 py-2 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold shrink-0 transition-colors cursor-pointer"
                   >
                     Inspect & Review
-                  </button>
+                  </motion.button>
                 </div>
               );
             })
@@ -828,17 +1033,15 @@ export function HodDashboard({
         <ProfileView user={user} onUpdated={onProfileUpdate} onNotify={onNotify} />
       )}
 
-      {activeTaskSelected && (
-        <TaskDetailDrawer
-          task={activeTaskSelected}
-          currentUser={user}
-          users={workspace.users}
-          allowFileUploads={workspace.settings.allowMemberFileUploads}
-          onClose={() => setSelectedTask(null)}
-          onRefresh={onRefresh}
-          onNotify={onNotify}
-        />
-      )}
+      <TaskDetailDrawer
+        task={activeTaskSelected}
+        currentUser={user}
+        users={workspace.users}
+        allowFileUploads={workspace.settings.allowMemberFileUploads}
+        onClose={() => setSelectedTask(null)}
+        onRefresh={onRefresh}
+        onNotify={onNotify}
+      />
     </ShellLayout>
   );
 }

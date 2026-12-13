@@ -4,8 +4,9 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { MotionConfig, motion } from 'motion/react';
 import { AuthViews } from './components/AuthViews';
+import { SF_MOTION, SkeletonDashboard, ToastNotification } from './components/DesignSystem';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import { HodDashboard } from './components/HodDashboard';
 import { MemberDashboard } from './components/MemberDashboard';
@@ -137,95 +138,82 @@ export default function App() {
     }
   };
 
-  if (initializing) {
-    return (
-      <div className="min-h-screen bg-[#F7F5E9] flex items-center justify-center p-6">
-        <div className="text-center space-y-3">
-          <div className="w-8 h-8 border-2 border-[#354629] border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-xs font-semibold text-[#292D25]/75">Loading ServeFlow...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <div className="min-h-screen bg-[#F7F5E9] flex items-center justify-center p-6">
-        <div className="bg-[#FFFDF5] border border-[#A8B28B]/45 rounded-2xl p-6 max-w-md w-full text-center space-y-3">
-          <p className="text-sm font-bold text-[#292D25]">Connection Issue</p>
-          <p className="text-xs text-[#292D25]/75">{loadError}</p>
-          <button
-            type="button"
-            onClick={initializeAuth}
-            className="px-4 py-2 rounded-xl bg-[#354629] text-[#FFFDF5] text-xs font-semibold"
-          >
-            Retry
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!currentUser || !workspace) {
-    return (
-      <AuthViews
-        needsSetup={needsSetup}
-        authMode={authMode}
-        tokenParam={tokenParam}
-        onAuthenticated={handleAuthenticated}
-        onClearTokenParam={handleClearTokenParam}
-      />
-    );
-  }
-
-  const toastBanner = toast ? (
-    <div
-      role="status"
-      className="fixed bottom-5 right-5 z-50 bg-[#354629] text-[#FFFDF5] px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2 text-xs font-semibold"
-    >
-      <CheckCircle2 className="w-4 h-4 text-[#A8B28B] shrink-0" />
-      <span>{toast}</span>
-    </div>
-  ) : null;
-
   return (
-    <>
-      {toastBanner}
-      {currentUser.role === 'SUPER_ADMIN' && (
-        <SuperAdminDashboard
-          user={currentUser}
-          workspace={workspace}
-          activeTab={activeTab}
-          onSelectTab={handleSelectTab}
-          onRefresh={loadWorkspace}
-          onLogout={handleLogout}
-          onNotify={showToast}
-        />
+    <MotionConfig reducedMotion="user">
+      {initializing ? (
+        <SkeletonDashboard />
+      ) : loadError ? (
+        <div className="min-h-screen bg-[#F5F3E9] flex items-center justify-center p-6">
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={SF_MOTION.modal}
+            className="bg-[#FFFFFF] border border-[#78865A]/25 rounded-2xl p-7 max-w-md w-full text-center space-y-3.5 shadow-sm"
+          >
+            <p className="text-base font-bold text-[#1C3029]">Connection Issue</p>
+            <p className="text-xs text-[#718177] leading-relaxed">{loadError}</p>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.98 }}
+              transition={SF_MOTION.buttonTap}
+              onClick={initializeAuth}
+              className="px-5 py-2.5 rounded-xl bg-[#073B30] hover:bg-[#174D3C] text-[#FFFFFF] text-xs font-semibold transition-colors cursor-pointer"
+            >
+              Retry Connection
+            </motion.button>
+          </motion.div>
+        </div>
+      ) : !currentUser || !workspace ? (
+        <>
+          <ToastNotification message={toast} />
+          <AuthViews
+            needsSetup={needsSetup}
+            authMode={authMode}
+            tokenParam={tokenParam}
+            onAuthenticated={handleAuthenticated}
+            onClearTokenParam={handleClearTokenParam}
+          />
+        </>
+      ) : (
+        <>
+          <ToastNotification message={toast} />
+          {currentUser.role === 'SUPER_ADMIN' && (
+            <SuperAdminDashboard
+              user={currentUser}
+              workspace={workspace}
+              activeTab={activeTab}
+              onSelectTab={handleSelectTab}
+              onRefresh={loadWorkspace}
+              onLogout={handleLogout}
+              onNotify={showToast}
+            />
+          )}
+          {currentUser.role === 'HOD' && (
+            <HodDashboard
+              user={currentUser}
+              workspace={workspace}
+              activeTab={activeTab}
+              onSelectTab={handleSelectTab}
+              onRefresh={loadWorkspace}
+              onProfileUpdate={(u) => setCurrentUser(u)}
+              onLogout={handleLogout}
+              onNotify={showToast}
+            />
+          )}
+          {currentUser.role === 'MEMBER' && (
+            <MemberDashboard
+              user={currentUser}
+              workspace={workspace}
+              activeTab={activeTab}
+              onSelectTab={handleSelectTab}
+              onRefresh={loadWorkspace}
+              onProfileUpdate={(u) => setCurrentUser(u)}
+              onLogout={handleLogout}
+              onNotify={showToast}
+            />
+          )}
+        </>
       )}
-      {currentUser.role === 'HOD' && (
-        <HodDashboard
-          user={currentUser}
-          workspace={workspace}
-          activeTab={activeTab}
-          onSelectTab={handleSelectTab}
-          onRefresh={loadWorkspace}
-          onProfileUpdate={(u) => setCurrentUser(u)}
-          onLogout={handleLogout}
-          onNotify={showToast}
-        />
-      )}
-      {currentUser.role === 'MEMBER' && (
-        <MemberDashboard
-          user={currentUser}
-          workspace={workspace}
-          activeTab={activeTab}
-          onSelectTab={handleSelectTab}
-          onRefresh={loadWorkspace}
-          onProfileUpdate={(u) => setCurrentUser(u)}
-          onLogout={handleLogout}
-          onNotify={showToast}
-        />
-      )}
-    </>
+    </MotionConfig>
   );
 }
