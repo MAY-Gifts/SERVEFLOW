@@ -1,0 +1,6 @@
+{
+  "name": "ServeFlow",
+  "description": "Church Department Management & Productivity Platform — Plan. Serve. Deliver.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

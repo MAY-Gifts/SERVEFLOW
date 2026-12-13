@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Montserrat', system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  :root {
+    --sf-olive: #657442;
+    --sf-forest: #354629;
+    --sf-cream: #F7F5E9;
+    --sf-ivory: #FFFDF5;
+    --sf-sage: #A8B28B;
+    --sf-charcoal: #292D25;
+  }
+
+  body {
+    font-family: 'Montserrat', system-ui, -apple-system, sans-serif;
+    background-color: #F7F5E9;
+    color: #292D25;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .font-mono-tabular {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
