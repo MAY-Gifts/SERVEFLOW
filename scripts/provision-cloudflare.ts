@@ -10,7 +10,13 @@ if (!apiToken || apiToken.trim() === "") {
   process.exit(1);
 }
 
-function executeCommand(command: string, description: string): { success: boolean; output: string; error: string } {
+interface CommandResult {
+  success: boolean;
+  output: string;
+  error: string;
+}
+
+function executeCommand(command: string, description: string): CommandResult {
   console.log(`\n📦 [Provisioning] ${description}`);
   console.log(`$ ${command.replace(apiToken!, "[REDACTED]")}`);
   try {
@@ -21,79 +27,131 @@ function executeCommand(command: string, description: string): { success: boolea
     });
     return { success: true, output: output.trim(), error: "" };
   } catch (error: any) {
+    const stdout = (error.stdout || "").toString();
     const stderr = (error.stderr || error.message || "").toString();
-    return { success: false, output: "", error: stderr };
+    return { success: false, output: stdout.trim(), error: stderr.trim() };
   }
 }
 
-// Helper to analyze error causes
-function classifyError(stderr: string): { isAuth: boolean; isPermission: boolean; isNetwork: boolean } {
+function classifyError(stderr: string): {
+  isNotFound: boolean;
+  isAuth: boolean;
+  isPermission: boolean;
+  isNetwork: boolean;
+} {
   const lower = stderr.toLowerCase();
-  const isAuth = lower.includes("unauthorized") || lower.includes("authentication") || lower.includes("token") || lower.includes("expired") || lower.includes("login");
-  const isPermission = lower.includes("permission") || lower.includes("forbidden") || lower.includes("access denied") || lower.includes("scopes");
-  const isNetwork = lower.includes("network") || lower.includes("timeout") || lower.includes("connect") || lower.includes("dns");
-  return { isAuth, isPermission, isNetwork };
+  const isNotFound =
+    lower.includes("does not exist") ||
+    lower.includes("not found") ||
+    lower.includes("10006") ||
+    lower.includes("10085") ||
+    lower.includes("404");
+  const isAuth =
+    lower.includes("unauthorized") ||
+    lower.includes("authentication") ||
+    lower.includes("invalid token") ||
+    lower.includes("expired") ||
+    lower.includes("login") ||
+    lower.includes("10000") ||
+    lower.includes("9109");
+  const isPermission =
+    lower.includes("permission") ||
+    lower.includes("forbidden") ||
+    lower.includes("access denied") ||
+    lower.includes("scopes") ||
+    lower.includes("403");
+  const isNetwork =
+    lower.includes("network") ||
+    lower.includes("timeout") ||
+    lower.includes("econnrefused") ||
+    lower.includes("enotfound") ||
+    lower.includes("dns");
+  return { isNotFound, isAuth, isPermission, isNetwork };
+}
+
+function failWithError(message: string, rawError: string): never {
+  console.error(`❌ ${message}`);
+  if (rawError) {
+    console.error(rawError.replace(apiToken!, "[REDACTED]"));
+  }
+  const classified = classifyError(rawError);
+  if (classified.isAuth) {
+    console.error("🔑 Cause: Cloudflare authentication failed. Verify CLOUDFLARE_API_TOKEN.");
+  } else if (classified.isPermission) {
+    console.error("🔒 Cause: Insufficient API token permissions. Ensure 'Workers R2 Storage: Edit' and 'Workers D1: Edit' are granted.");
+  } else if (classified.isNetwork) {
+    console.error("🌐 Cause: Network or Cloudflare API connectivity failure.");
+  }
+  process.exit(1);
+}
+
+function parseJsonPayload<T = unknown>(raw: string): T | null {
+  const trimmed = raw.trim();
+  const startBracket = trimmed.indexOf("[");
+  const startBrace = trimmed.indexOf("{");
+  const start =
+    startBracket === -1
+      ? startBrace
+      : startBrace === -1
+        ? startBracket
+        : Math.min(startBracket, startBrace);
+  if (start === -1) return null;
+  try {
+    return JSON.parse(trimmed.slice(start)) as T;
+  } catch {
+    return null;
+  }
 }
 
 // 2. Production R2 Bucket: serveflow-uploads
 const productionBucket = "serveflow-uploads";
 console.log(`\n--- Inspecting Production R2 Bucket: '${productionBucket}' ---`);
 
-const r2ListResult = executeCommand("npx wrangler r2 bucket list", "Checking existing R2 buckets");
+const r2InfoResult = executeCommand(
+  `bunx wrangler r2 bucket info ${productionBucket} --json`,
+  `Checking whether R2 bucket '${productionBucket}' exists`
+);
 
-if (!r2ListResult.success) {
-  const classified = classifyError(r2ListResult.error);
-  console.error(`❌ Failed to list R2 buckets.`);
-  console.error(r2ListResult.error);
-  if (classified.isAuth) {
-    console.error("🔑 Cause: Cloudflare Authentication Failed. Please verify CLOUDFLARE_API_TOKEN.");
-  } else if (classified.isPermission) {
-    console.error("🔒 Cause: Insufficient API Token Permissions. Ensure token has 'Workers R2 Storage: Edit'.");
-  } else if (classified.isNetwork) {
-    console.error("🌐 Cause: Network or API connectivity failure.");
-  }
-  process.exit(1);
-}
-
-// Check existence robustly from output (checking lines or JSON if output contains JSON)
 let bucketExists = false;
-try {
-  // Try parsing as JSON if wrangler supports or outputs json lines
-  if (r2ListResult.output.startsWith("[") || r2ListResult.output.startsWith("{")) {
-    const parsed = JSON.parse(r2ListResult.output);
-    const items = Array.isArray(parsed) ? parsed : parsed.result || [];
-    bucketExists = items.some((b: any) => (b.name || b.bucket_name || b) === productionBucket);
+if (r2InfoResult.success) {
+  const info = parseJsonPayload<{ name?: string; bucket_name?: string }>(r2InfoResult.output);
+  bucketExists = info ? (info.name === productionBucket || info.bucket_name === productionBucket) : true;
+} else {
+  const classified = classifyError(r2InfoResult.error);
+  if (classified.isNotFound && !classified.isAuth && !classified.isPermission) {
+    bucketExists = false;
   } else {
-    // Check line-by-line or word boundary
-    const lines = r2ListResult.output.split("\n").map(l => l.trim());
-    bucketExists = lines.some(line => line === productionBucket || line.includes(`name: ${productionBucket}`) || line.includes(`"${productionBucket}"`));
+    failWithError(`Failed to inspect R2 bucket '${productionBucket}'.`, r2InfoResult.error);
   }
-} catch {
-  bucketExists = r2ListResult.output.includes(productionBucket);
 }
 
 if (bucketExists) {
-  console.log(`✨ Production R2 bucket '${productionBucket}' exists and is verified.`);
+  console.log(`✨ Production R2 bucket '${productionBucket}' exists and is verified (left untouched).`);
 } else {
   console.log(`⚙️ Production R2 bucket '${productionBucket}' does not exist. Creating now...`);
-  const createResult = executeCommand(`npx wrangler r2 bucket create ${productionBucket}`, `Creating R2 bucket '${productionBucket}'`);
-  
+  const createResult = executeCommand(
+    `bunx wrangler r2 bucket create ${productionBucket}`,
+    `Creating R2 bucket '${productionBucket}'`
+  );
+
   if (!createResult.success) {
-    console.error(`❌ Failed to create R2 bucket '${productionBucket}'.`);
-    console.error(createResult.error);
-    const classified = classifyError(createResult.error);
-    if (classified.isPermission) {
-      console.error("🔒 Cause: API Token lacks R2 Edit permissions.");
-    }
-    process.exit(1);
+    failWithError(`Failed to create R2 bucket '${productionBucket}'.`, createResult.error);
   }
-  
-  // Verify after creation
+
   console.log(`🔍 Verifying creation of R2 bucket '${productionBucket}'...`);
-  const verifyResult = executeCommand("npx wrangler r2 bucket list", "Verifying R2 bucket creation");
-  if (!verifyResult.success || !verifyResult.output.includes(productionBucket)) {
-    console.error(`❌ Verification failed: R2 bucket '${productionBucket}' was not found after creation attempt.`);
-    process.exit(1);
+  const verifyResult = executeCommand(
+    `bunx wrangler r2 bucket info ${productionBucket} --json`,
+    `Verifying R2 bucket '${productionBucket}'`
+  );
+  const verifiedInfo = verifyResult.success
+    ? parseJsonPayload<{ name?: string; bucket_name?: string }>(verifyResult.output)
+    : null;
+  const verified =
+    verifyResult.success &&
+    (!verifiedInfo || verifiedInfo.name === productionBucket || verifiedInfo.bucket_name === productionBucket);
+
+  if (!verified) {
+    failWithError(`Verification failed: R2 bucket '${productionBucket}' was not found after creation.`, verifyResult.error);
   }
   console.log(`✨ Production R2 bucket '${productionBucket}' successfully created and verified.`);
 }
@@ -102,51 +160,45 @@ if (bucketExists) {
 const productionDb = "serveflow-db";
 console.log(`\n--- Inspecting Production D1 Database: '${productionDb}' ---`);
 
-const d1ListResult = executeCommand("npx wrangler d1 list", "Checking existing D1 databases");
+const d1ListResult = executeCommand(
+  "bunx wrangler d1 list --json",
+  "Checking existing production D1 databases"
+);
 
 if (!d1ListResult.success) {
-  const classified = classifyError(d1ListResult.error);
-  console.error(`❌ Failed to list D1 databases.`);
-  console.error(d1ListResult.error);
-  if (classified.isAuth) {
-    console.error("🔑 Cause: Cloudflare Authentication Failed.");
-  } else if (classified.isPermission) {
-    console.error("🔒 Cause: Insufficient API Token Permissions. Ensure token has 'Workers D1: Edit'.");
-  }
-  process.exit(1);
+  failWithError("Failed to list D1 databases.", d1ListResult.error);
 }
 
-let dbExists = false;
-try {
-  if (d1ListResult.output.startsWith("[") || d1ListResult.output.startsWith("{")) {
-    const parsed = JSON.parse(d1ListResult.output);
-    const items = Array.isArray(parsed) ? parsed : parsed.result || [];
-    dbExists = items.some((db: any) => (db.name || db.database_name || db) === productionDb);
-  } else {
-    dbExists = d1ListResult.output.includes(productionDb);
-  }
-} catch {
-  dbExists = d1ListResult.output.includes(productionDb);
+const d1Items = parseJsonPayload<Array<{ name?: string; database_name?: string }>>(d1ListResult.output);
+if (!Array.isArray(d1Items)) {
+  failWithError("Unexpected non-JSON response while listing D1 databases.", d1ListResult.output);
 }
+
+const dbExists = d1Items.some((db) => (db.name || db.database_name) === productionDb);
 
 if (dbExists) {
   console.log(`✨ Production D1 database '${productionDb}' exists (preserved, no reset performed).`);
 } else {
   console.log(`⚙️ Production D1 database '${productionDb}' does not exist. Creating now...`);
-  const createDbResult = executeCommand(`npx wrangler d1 create ${productionDb}`, `Creating D1 database '${productionDb}'`);
-  
+  const createDbResult = executeCommand(
+    `bunx wrangler d1 create ${productionDb}`,
+    `Creating D1 database '${productionDb}'`
+  );
+
   if (!createDbResult.success) {
-    console.error(`❌ Failed to create D1 database '${productionDb}'.`);
-    console.error(createDbResult.error);
-    process.exit(1);
+    failWithError(`Failed to create D1 database '${productionDb}'.`, createDbResult.error);
   }
-  
-  // Verify after creation
+
   console.log(`🔍 Verifying creation of D1 database '${productionDb}'...`);
-  const verifyDbResult = executeCommand("npx wrangler d1 list", "Verifying D1 database creation");
-  if (!verifyDbResult.success || !verifyDbResult.output.includes(productionDb)) {
-    console.error(`❌ Verification failed: D1 database '${productionDb}' was not found after creation attempt.`);
-    process.exit(1);
+  const verifyDbResult = executeCommand("bunx wrangler d1 list --json", "Verifying D1 database creation");
+  const verifyDbItems = verifyDbResult.success
+    ? parseJsonPayload<Array<{ name?: string; database_name?: string }>>(verifyDbResult.output)
+    : null;
+  const dbVerified =
+    Array.isArray(verifyDbItems) && verifyDbItems.some((db) => (db.name || db.database_name) === productionDb);
+
+  if (!dbVerified) {
+    failWithError(`Verification failed: D1 database '${productionDb}' was not found after creation.`, verifyDbResult.error);
   }
   console.log(`✨ Production D1 database '${productionDb}' successfully created and verified.`);
 }
