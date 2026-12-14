@@ -10,11 +10,11 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
-    "provision": "tsx scripts/provision-cloudflare.ts",
+    "provision": "bunx tsx scripts/provision-cloudflare.ts",
     "cf:dev": "vite build && wrangler dev",
     "cf:validate": "vite build && wrangler deploy --dry-run --env=\"\"",
-    "cf:deploy": "bun run provision && bun run build && wrangler deploy --env=\"\"",
-    "deploy:production": "bun run provision && bun run build && npx wrangler deploy --env=\"\""
+    "cf:deploy": "bun run provision && bun run build && bunx wrangler deploy",
+    "deploy:production": "bun run provision && bun run build && bunx wrangler deploy"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
