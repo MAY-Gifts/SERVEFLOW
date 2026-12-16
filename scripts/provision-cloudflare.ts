@@ -1,24 +1,18 @@
 import { execSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 
-console.log("🚀 Starting ServeFlow Production Cloudflare Infrastructure Provisioning...");
+console.log("Starting ServeFlow Cloudflare infrastructure provisioning...");
 
-// 1. Security check: CLOUDFLARE_API_TOKEN is mandatory for production provisioning
 const apiToken = process.env.CLOUDFLARE_API_TOKEN;
-if (!apiToken || apiToken.trim() === "") {
-  console.error("❌ Authentication Error: CLOUDFLARE_API_TOKEN environment variable is missing or empty.");
-  console.error("   Production provisioning requires a valid Cloudflare API token with R2 and D1 edit permissions.");
+if (!apiToken?.trim()) {
+  console.error("CLOUDFLARE_API_TOKEN is missing. Provisioning requires a Cloudflare API token with D1 and R2 edit permissions.");
   process.exit(1);
 }
 
-interface CommandResult {
-  success: boolean;
-  output: string;
-  error: string;
-}
+type CommandResult = { success: boolean; output: string; error: string };
 
-function executeCommand(command: string, description: string): CommandResult {
-  console.log(`\n📦 [Provisioning] ${description}`);
-  console.log(`$ ${command.replace(apiToken!, "[REDACTED]")}`);
+function run(command: string, description: string): CommandResult {
+  console.log("\n" + description);
   try {
     const output = execSync(command, {
       encoding: "utf8",
@@ -27,180 +21,90 @@ function executeCommand(command: string, description: string): CommandResult {
     });
     return { success: true, output: output.trim(), error: "" };
   } catch (error: any) {
-    const stdout = (error.stdout || "").toString();
-    const stderr = (error.stderr || error.message || "").toString();
-    return { success: false, output: stdout.trim(), error: stderr.trim() };
+    return {
+      success: false,
+      output: String(error?.stdout || "").trim(),
+      error: String(error?.stderr || error?.message || "").trim(),
+    };
   }
 }
 
-function classifyError(stderr: string): {
-  isNotFound: boolean;
-  isAuth: boolean;
-  isPermission: boolean;
-  isNetwork: boolean;
-} {
-  const lower = stderr.toLowerCase();
-  const isNotFound =
-    lower.includes("does not exist") ||
-    lower.includes("not found") ||
-    lower.includes("10006") ||
-    lower.includes("10085") ||
-    lower.includes("404");
-  const isAuth =
-    lower.includes("unauthorized") ||
-    lower.includes("authentication") ||
-    lower.includes("invalid token") ||
-    lower.includes("expired") ||
-    lower.includes("login") ||
-    lower.includes("10000") ||
-    lower.includes("9109");
-  const isPermission =
-    lower.includes("permission") ||
-    lower.includes("forbidden") ||
-    lower.includes("access denied") ||
-    lower.includes("scopes") ||
-    lower.includes("403");
-  const isNetwork =
-    lower.includes("network") ||
-    lower.includes("timeout") ||
-    lower.includes("econnrefused") ||
-    lower.includes("enotfound") ||
-    lower.includes("dns");
-  return { isNotFound, isAuth, isPermission, isNetwork };
-}
-
-function failWithError(message: string, rawError: string): never {
-  console.error(`❌ ${message}`);
-  if (rawError) {
-    console.error(rawError.replace(apiToken!, "[REDACTED]"));
-  }
-  const classified = classifyError(rawError);
-  if (classified.isAuth) {
-    console.error("🔑 Cause: Cloudflare authentication failed. Verify CLOUDFLARE_API_TOKEN.");
-  } else if (classified.isPermission) {
-    console.error("🔒 Cause: Insufficient API token permissions. Ensure 'Workers R2 Storage: Edit' and 'Workers D1: Edit' are granted.");
-  } else if (classified.isNetwork) {
-    console.error("🌐 Cause: Network or Cloudflare API connectivity failure.");
-  }
+function fail(message: string, detail = ""): never {
+  console.error("Provisioning failed: " + message);
+  if (detail) console.error(detail.replaceAll(apiToken!, "[REDACTED]"));
   process.exit(1);
 }
 
-function parseJsonPayload<T = unknown>(raw: string): T | null {
-  const trimmed = raw.trim();
-  const startBracket = trimmed.indexOf("[");
-  const startBrace = trimmed.indexOf("{");
-  const start =
-    startBracket === -1
-      ? startBrace
-      : startBrace === -1
-        ? startBracket
-        : Math.min(startBracket, startBrace);
-  if (start === -1) return null;
-  try {
-    return JSON.parse(trimmed.slice(start)) as T;
-  } catch {
-    return null;
-  }
+function parseJson(raw: string): any {
+  const start = raw.search(/[\\[{]/);
+  if (start < 0) return null;
+  try { return JSON.parse(raw.slice(start)); } catch { return null; }
 }
 
-// 2. Production R2 Bucket: serveflow-uploads
-const productionBucket = "serveflow-uploads";
-console.log(`\n--- Inspecting Production R2 Bucket: '${productionBucket}' ---`);
+function databaseRows(raw: string): any[] {
+  const parsed = parseJson(raw);
+  if (Array.isArray(parsed)) return parsed;
+  if (Array.isArray(parsed?.result)) return parsed.result;
+  if (Array.isArray(parsed?.databases)) return parsed.databases;
+  return [];
+}
 
-const r2InfoResult = executeCommand(
-  `bunx wrangler r2 bucket info ${productionBucket} --json`,
-  `Checking whether R2 bucket '${productionBucket}' exists`
-);
+function databaseName(row: any): string | undefined {
+  return row?.name || row?.database_name;
+}
 
-let bucketExists = false;
-if (r2InfoResult.success) {
-  const info = parseJsonPayload<{ name?: string; bucket_name?: string }>(r2InfoResult.output);
-  bucketExists = info ? (info.name === productionBucket || info.bucket_name === productionBucket) : true;
+function databaseId(row: any): string | undefined {
+  return row?.uuid || row?.database_id || row?.id;
+}
+
+// Ensure the production R2 bucket exists. Existing buckets and their contents are preserved.
+const bucket = "serveflow-uploads";
+const bucketInfo = run(`bunx wrangler r2 bucket info ${bucket} --json`, `Checking R2 bucket ${bucket}`);
+if (!bucketInfo.success) {
+  const err = bucketInfo.error.toLowerCase();
+  const missing = err.includes("not found") || err.includes("does not exist") || err.includes("10006") || err.includes("404");
+  if (!missing) fail("Could not inspect the R2 bucket. Check the API token permissions.", bucketInfo.error);
+  const created = run(`bunx wrangler r2 bucket create ${bucket}`, `Creating R2 bucket ${bucket}`);
+  if (!created.success) fail("Could not create the R2 bucket.", created.error);
 } else {
-  const classified = classifyError(r2InfoResult.error);
-  if (classified.isNotFound && !classified.isAuth && !classified.isPermission) {
-    bucketExists = false;
-  } else {
-    failWithError(`Failed to inspect R2 bucket '${productionBucket}'.`, r2InfoResult.error);
-  }
+  console.log(`R2 bucket ${bucket} already exists; leaving it untouched.`);
 }
 
-if (bucketExists) {
-  console.log(`✨ Production R2 bucket '${productionBucket}' exists and is verified (left untouched).`);
+// Ensure the production D1 database exists and obtain its real UUID.
+const listBefore = run("bunx wrangler d1 list --json", "Listing existing D1 databases");
+if (!listBefore.success) fail("Could not list D1 databases. Check the API token permissions.", listBefore.error);
+
+let db = databaseRows(listBefore.output).find((row) => databaseName(row) === "serveflow-db");
+if (!db) {
+  const created = run("bunx wrangler d1 create serveflow-db", "Creating D1 database serveflow-db");
+  if (!created.success) fail("Could not create D1 database serveflow-db.", created.error);
+  const listAfter = run("bunx wrangler d1 list --json", "Verifying the new D1 database");
+  if (!listAfter.success) fail("Database creation ran, but verification failed.", listAfter.error);
+  db = databaseRows(listAfter.output).find((row) => databaseName(row) === "serveflow-db");
+}
+
+const id = databaseId(db);
+if (!id || !/^[0-9a-f-]{32,36}$/i.test(id)) {
+  fail("The D1 database was found, but Wrangler did not return a usable database UUID. No deployment was attempted.");
+}
+
+// Write the real production database ID into Wrangler config before deployment.
+const configPath = "wrangler.jsonc";
+let config: any;
+try {
+  config = JSON.parse(readFileSync(configPath, "utf8"));
+} catch (error: any) {
+  fail(`Could not parse ${configPath}; it must be valid JSONC without unsupported comments for this provisioning step.`, error?.message || "");
+}
+
+const productionBinding = config.d1_databases?.find((item: any) => item.binding === "DB");
+if (!productionBinding) fail("No production D1 binding named DB exists in wrangler.jsonc.");
+if (productionBinding.database_id !== id) {
+  productionBinding.database_id = id;
+  writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n", "utf8");
+  console.log("Updated wrangler.jsonc with the verified production D1 database ID.");
 } else {
-  console.log(`⚙️ Production R2 bucket '${productionBucket}' does not exist. Creating now...`);
-  const createResult = executeCommand(
-    `bunx wrangler r2 bucket create ${productionBucket}`,
-    `Creating R2 bucket '${productionBucket}'`
-  );
-
-  if (!createResult.success) {
-    failWithError(`Failed to create R2 bucket '${productionBucket}'.`, createResult.error);
-  }
-
-  console.log(`🔍 Verifying creation of R2 bucket '${productionBucket}'...`);
-  const verifyResult = executeCommand(
-    `bunx wrangler r2 bucket info ${productionBucket} --json`,
-    `Verifying R2 bucket '${productionBucket}'`
-  );
-  const verifiedInfo = verifyResult.success
-    ? parseJsonPayload<{ name?: string; bucket_name?: string }>(verifyResult.output)
-    : null;
-  const verified =
-    verifyResult.success &&
-    (!verifiedInfo || verifiedInfo.name === productionBucket || verifiedInfo.bucket_name === productionBucket);
-
-  if (!verified) {
-    failWithError(`Verification failed: R2 bucket '${productionBucket}' was not found after creation.`, verifyResult.error);
-  }
-  console.log(`✨ Production R2 bucket '${productionBucket}' successfully created and verified.`);
+  console.log("wrangler.jsonc already contains the correct production D1 database ID.");
 }
 
-// 3. Production D1 Database: serveflow-db
-const productionDb = "serveflow-db";
-console.log(`\n--- Inspecting Production D1 Database: '${productionDb}' ---`);
-
-const d1ListResult = executeCommand(
-  "bunx wrangler d1 list --json",
-  "Checking existing production D1 databases"
-);
-
-if (!d1ListResult.success) {
-  failWithError("Failed to list D1 databases.", d1ListResult.error);
-}
-
-const d1Items = parseJsonPayload<Array<{ name?: string; database_name?: string }>>(d1ListResult.output);
-if (!Array.isArray(d1Items)) {
-  failWithError("Unexpected non-JSON response while listing D1 databases.", d1ListResult.output);
-}
-
-const dbExists = d1Items.some((db) => (db.name || db.database_name) === productionDb);
-
-if (dbExists) {
-  console.log(`✨ Production D1 database '${productionDb}' exists (preserved, no reset performed).`);
-} else {
-  console.log(`⚙️ Production D1 database '${productionDb}' does not exist. Creating now...`);
-  const createDbResult = executeCommand(
-    `bunx wrangler d1 create ${productionDb}`,
-    `Creating D1 database '${productionDb}'`
-  );
-
-  if (!createDbResult.success) {
-    failWithError(`Failed to create D1 database '${productionDb}'.`, createDbResult.error);
-  }
-
-  console.log(`🔍 Verifying creation of D1 database '${productionDb}'...`);
-  const verifyDbResult = executeCommand("bunx wrangler d1 list --json", "Verifying D1 database creation");
-  const verifyDbItems = verifyDbResult.success
-    ? parseJsonPayload<Array<{ name?: string; database_name?: string }>>(verifyDbResult.output)
-    : null;
-  const dbVerified =
-    Array.isArray(verifyDbItems) && verifyDbItems.some((db) => (db.name || db.database_name) === productionDb);
-
-  if (!dbVerified) {
-    failWithError(`Verification failed: D1 database '${productionDb}' was not found after creation.`, verifyDbResult.error);
-  }
-  console.log(`✨ Production D1 database '${productionDb}' successfully created and verified.`);
-}
-
-console.log("\n🎉 ServeFlow production Cloudflare infrastructure provisioning completed successfully!\n");
+console.log("Cloudflare infrastructure is ready. Existing resources were preserved.");
