@@ -71,9 +71,7 @@ export function ShellLayout({
         }`}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-[#073B30] text-[#FFFFFF] flex items-center justify-center font-extrabold text-sm shrink-0 shadow-xs">
-            SF
-          </div>
+          <img src="/serveflow-icon.svg" alt="ServeFlow" className="w-9 h-9 rounded-xl shrink-0 shadow-xs object-cover" />
           {!isCollapsed && (
             <motion.div
               initial={{ opacity: 0, x: -4 }}
