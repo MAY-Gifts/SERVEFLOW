@@ -201,6 +201,39 @@ function requireRole(user: UserProfile, allowed: RoleCode[]): Response | null {
   return null;
 }
 
+
+function escapeEmailHtml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+async function sendServeFlowEmail(env: Env, to: string, subject: string, heading: string, message: string, actionLabel: string, actionUrl: string): Promise<{ sent: boolean; error?: string }> {
+  if (!env.RESEND_API_KEY) return { sent: false, error: 'Email delivery is not configured.' };
+  const safeUrl = escapeEmailHtml(actionUrl);
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: 'ServeFlow <noreply@send.kostatechnologies.name.ng>',
+        to: [to],
+        reply_to: 'hello@kostatechnologies.name.ng',
+        subject,
+        html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:32px auto;padding:32px;border:1px solid #e5e7eb;border-radius:16px;color:#1c3029"><div style="font-size:13px;font-weight:700;letter-spacing:2px;color:#78865a">SERVEFLOW</div><h1>${escapeEmailHtml(heading)}</h1><p style="font-size:15px;line-height:1.7;color:#526158">${escapeEmailHtml(message)}</p><p style="margin:28px 0"><a href="${safeUrl}" style="display:inline-block;background:#073b30;color:#fff;text-decoration:none;padding:14px 22px;border-radius:9px;font-weight:700">${escapeEmailHtml(actionLabel)}</a></p><p style="font-size:12px;color:#718177">If the button does not work, copy this link:<br>${safeUrl}</p><hr><p style="font-size:12px;color:#718177">RCCG True Vine Assembly · Media Team<br>Replies: hello@kostatechnologies.name.ng</p></div>`,
+        text: `${heading}\n\n${message}\n\n${actionLabel}: ${actionUrl}`,
+      }),
+    });
+    if (!response.ok) {
+      const detail = await response.text();
+      console.error('Resend email failed:', response.status, detail.slice(0, 500));
+      return { sent: false, error: `Email provider rejected the message (HTTP ${response.status}).` };
+    }
+    return { sent: true };
+  } catch (error) {
+    console.error('Resend email error:', error);
+    return { sent: false, error: 'Email provider could not be reached.' };
+  }
+}
+
 export async function handleApiRequest(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -1033,11 +1066,18 @@ export async function handleApiRequest(request: Request, env: Env): Promise<Resp
     );
 
     const createdRow = await db.prepare('SELECT * FROM profiles WHERE id = ?').bind(userId).first<Record<string, any>>();
+    const activationLink = activationToken ? `/?activate=${activationToken}` : null;
+    const appUrl = (env.APP_URL || 'https://serveflow.oghenetegaumunadi.workers.dev').replace(/\/$/, '');
+    const emailResult = activationLink
+      ? await sendServeFlowEmail(env, cleanEmail, 'You are invited to ServeFlow', 'Welcome to ServeFlow', `Hello ${cleanName}, you have been invited to join the RCCG True Vine Assembly Media Team as ${requestedRole.replace('_', ' ')}. Activate your account and create your password using the button below. This link expires in seven days.`, 'Activate your account', `${appUrl}${activationLink}`)
+      : { sent: false, error: 'An initial password was supplied; no activation email was required.' };
     return jsonResponse(
       {
         success: true,
         user: createdRow ? mapProfileRow(createdRow) : null,
-        activationLink: activationToken ? `/?activate=${activationToken}` : null,
+        activationLink,
+        emailSent: emailResult.sent,
+        emailError: emailResult.sent ? null : emailResult.error,
       },
       201
     );
@@ -1135,7 +1175,10 @@ export async function handleApiRequest(request: Request, env: Env): Promise<Resp
       `${user.fullName} issued a password reset link for ${target.full_name}.`
     );
 
-    return jsonResponse({ success: true, resetLink: `/?reset=${rawToken}` });
+    const resetLink = `/?reset=${rawToken}`;
+    const appUrl = (env.APP_URL || 'https://serveflow.oghenetegaumunadi.workers.dev').replace(/\/$/, '');
+    const emailResult = await sendServeFlowEmail(env, target.email, 'Reset your ServeFlow password', 'Password reset requested', `Hello ${target.full_name}, a password reset was requested for your ServeFlow account. This secure link expires in 24 hours.`, 'Reset password', `${appUrl}${resetLink}`);
+    return jsonResponse({ success: true, resetLink, emailSent: emailResult.sent, emailError: emailResult.sent ? null : emailResult.error });
   }
 
   // Appoint or Transfer HOD
