@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 260">
+  <defs><linearGradient id="word" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#123d2b"/><stop offset="1" stop-color="#71852e"/></linearGradient></defs>
+  <g transform="translate(10 10) scale(.46)"><rect width="512" height="512" rx="112" fill="#f5f3e9"/><path d="M91 292c-5-85 57-159 145-171 53-8 104 10 140 48-42-20-85-24-126-9-64 23-101 83-91 145 7 44 36 78 76 96-77 4-139-41-144-109Z" fill="#174d35"/><circle cx="190" cy="177" r="39" fill="#174d35"/><circle cx="292" cy="151" r="45" fill="#174d35"/><circle cx="382" cy="193" r="34" fill="#174d35"/><path d="M126 322c0-53 29-91 68-91s68 38 68 91v48H126zM225 330c0-70 29-112 68-112s68 42 68 112v42H225zM337 320c0-47 24-80 57-80 31 0 53 33 53 80v42H337z" fill="#174d35"/><path d="m248 350 52 57c8 9 22 9 30 0l117-132c12-13 10-33-4-43-13-10-31-8-42 5L313 338l-22-25c-11-12-29-13-41-2-12 11-13 28-2 39Z" fill="#7b922d" stroke="#f5f3e9" stroke-width="13" stroke-linejoin="round"/></g>
+  <text x="270" y="143" font-family="Montserrat,Arial,sans-serif" font-size="104" font-weight="800" fill="url(#word)">ServeFlow</text>
+  <text x="276" y="194" font-family="Montserrat,Arial,sans-serif" font-size="25" font-weight="700" letter-spacing="5" fill="#244536">PLAN  •  ASSIGN  •  TRACK  •  ACHIEVE</text>
+</svg>
