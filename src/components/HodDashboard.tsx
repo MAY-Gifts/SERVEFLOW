@@ -174,7 +174,7 @@ export function HodDashboard({
     setInviteLink(null);
     setBusy(true);
     try {
-      const res = await apiRequest<{ activationLink: string | null }>('/api/users', {
+      const res = await apiRequest<{ activationLink: string | null; emailSent?: boolean; emailError?: string | null }>('/api/users', {
         method: 'POST',
         body: JSON.stringify({
           fullName: memberName.trim(),
@@ -192,7 +192,7 @@ export function HodDashboard({
         setInviteLink(`${window.location.origin}${res.activationLink}`);
       }
       await onRefresh();
-      onNotify('Media Team member added.');
+      onNotify(res.emailSent ? 'Media Team member added. Invitation email sent.' : 'Media Team member added, but invitation email was not sent.');
     } catch (err: any) {
       setError(err.message || 'Unable to add team member.');
     } finally {
