@@ -25,14 +25,8 @@ interface AuthViewsProps {
 }
 
 export function ServeFlowMark({ size = 'md' }: { size?: 'sm' | 'md' }) {
-  const box = size === 'sm' ? 'w-9 h-9 text-sm rounded-xl' : 'w-11 h-11 text-base rounded-xl';
-  return (
-    <div
-      className={`${box} bg-[#073B30] text-[#FFFFFF] font-extrabold tracking-tight flex items-center justify-center shrink-0 shadow-xs`}
-    >
-      SF
-    </div>
-  );
+  const box = size === 'sm' ? 'w-9 h-9 rounded-xl' : 'w-11 h-11 rounded-xl';
+  return <img src="/serveflow-icon.svg" alt="ServeFlow" className={`${box} shrink-0 shadow-xs object-cover`} />;
 }
 
 const inputBaseClass =
