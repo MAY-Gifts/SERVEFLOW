@@ -118,7 +118,7 @@ export function SuperAdminDashboard({
     setGeneratedLink(null);
     setBusy(true);
     try {
-      const res = await apiRequest<{ activationLink: string | null }>('/api/users', {
+      const res = await apiRequest<{ activationLink: string | null; emailSent?: boolean; emailError?: string | null }>('/api/users', {
         method: 'POST',
         body: JSON.stringify({
           fullName: newFullName.trim(),
@@ -141,7 +141,7 @@ export function SuperAdminDashboard({
         });
       }
       await onRefresh();
-      onNotify('User account created.');
+      onNotify(res.activationLink ? (res.emailSent ? 'User created. Invitation email sent.' : 'User created. Email was not sent; use the activation link shown.') : 'User account created.');
     } catch (err: any) {
       setErrMsg(err.message || 'Unable to create user.');
     } finally {
@@ -198,7 +198,7 @@ export function SuperAdminDashboard({
     setBusy(true);
     setErrMsg('');
     try {
-      const res = await apiRequest<{ resetLink: string }>(`/api/users/${target.id}/reset-access`, {
+      const res = await apiRequest<{ resetLink: string; emailSent?: boolean; emailError?: string | null }>(`/api/users/${target.id}/reset-access`, {
         method: 'POST',
       });
       setGeneratedLink({
@@ -206,7 +206,7 @@ export function SuperAdminDashboard({
         url: `${window.location.origin}${res.resetLink}`,
       });
       await onRefresh();
-      onNotify('Password reset link generated.');
+      onNotify(res.emailSent ? 'Password reset email sent.' : 'Password reset link generated, but email was not sent.');
     } catch (err: any) {
       setErrMsg(err.message || 'Unable to issue reset link.');
     } finally {
