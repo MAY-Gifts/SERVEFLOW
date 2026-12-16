@@ -5,7 +5,7 @@ console.log("Starting ServeFlow Cloudflare infrastructure provisioning...");
 
 const apiToken = process.env.CLOUDFLARE_API_TOKEN;
 if (!apiToken?.trim()) {
-  console.error("CLOUDFLARE_API_TOKEN is missing. Provisioning requires a Cloudflare API token with D1 and R2 edit permissions.");
+  console.error("CLOUDFLARE_API_TOKEN is missing. Provisioning requires a Cloudflare API token with D1 edit permissions.");
   process.exit(1);
 }
 
@@ -55,19 +55,6 @@ function databaseName(row: any): string | undefined {
 
 function databaseId(row: any): string | undefined {
   return row?.uuid || row?.database_id || row?.id;
-}
-
-// Ensure the production R2 bucket exists. Existing buckets and their contents are preserved.
-const bucket = "serveflow-uploads";
-const bucketInfo = run(`bunx wrangler r2 bucket info ${bucket} --json`, `Checking R2 bucket ${bucket}`);
-if (!bucketInfo.success) {
-  const err = bucketInfo.error.toLowerCase();
-  const missing = err.includes("not found") || err.includes("does not exist") || err.includes("10006") || err.includes("404");
-  if (!missing) fail("Could not inspect the R2 bucket. Check the API token permissions.", bucketInfo.error);
-  const created = run(`bunx wrangler r2 bucket create ${bucket}`, `Creating R2 bucket ${bucket}`);
-  if (!created.success) fail("Could not create the R2 bucket.", created.error);
-} else {
-  console.log(`R2 bucket ${bucket} already exists; leaving it untouched.`);
 }
 
 // Ensure the production D1 database exists and obtain its real UUID.
