@@ -11,5 +11,6 @@ export interface Env {
 
   // Private runtime secrets (Cloudflare Secrets via `wrangler secret put`)
   SUPABASE_SERVICE_ROLE_KEY?: string;
+  RESEND_API_KEY?: string;
   SESSION_SECRET?: string;
 }
