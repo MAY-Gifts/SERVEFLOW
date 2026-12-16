@@ -16,7 +16,7 @@
   },
   "vars": {
     "APP_ENV": "production",
-    "APP_URL": "https://serveflow.workers.dev"
+    "APP_URL": "https://serveflow.oghenetegaumunadi.workers.dev"
   },
   "d1_databases": [
     {
